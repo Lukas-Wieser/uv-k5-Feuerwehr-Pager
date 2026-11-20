@@ -3,7 +3,8 @@
 A small, from-scratch receive-only firmware for the Quansheng UV-K5 (DP32G030
 MCU, BK4819 transceiver), at about 11 KB. The low-level drivers come from the
 open UV-K5 firmware projects (see [Credits](#credits)); everything above them
-is new and kept deliberately small, so you can read and change the whole thing.
+is new (mostly written by Claude: see [Yes, an AI wrote this](#yes-an-ai-wrote-this))
+and kept deliberately small, so you can read and change the whole thing.
 It's meant as a clean starting point for your own firmware:
 [uv-k5-aprs](#see-also) (APRSK5) grew out of it.
 
@@ -102,6 +103,17 @@ tools/       the k5 command-line tool, firmware packer
   built-in FSK modem or a hardware mod.
 - Below 280 MHz the BK4819 routes through the VHF LNA, above it through the UHF LNA
   (`BK4819_PickRXFilterPathBasedOnFrequency`).
+
+## Yes, an AI wrote this
+
+Most of this firmware was written by [Claude](https://claude.ai) (Anthropic's AI) working in
+Claude Code, with me (Andy, VE6LY) choosing what it should do, testing every build on a real radio
+and on the air, and deciding what stayed. The design calls and the bugs found the hard way are mine;
+most of the typing isn't.
+
+If you're about to open an issue or post a comment complaining that it's AI-written: don't
+bother. That kind of complaint will be mocked and then ignored as tedious bullshit. Bug reports,
+fixes and good ideas are welcome, whoever or whatever wrote them.
 
 ## Credits
 
