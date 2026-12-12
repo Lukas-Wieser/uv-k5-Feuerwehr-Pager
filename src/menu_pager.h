@@ -11,8 +11,16 @@ typedef enum {
 	MENU_PAGER_PIN_ENTRY,
 	MENU_PAGER_MAIN,
 	MENU_PAGER_MODE_SELECT,
-	MENU_PAGER_CODE_CONFIG,
-	MENU_PAGER_ALARM_CONFIG,
+	MENU_PAGER_SEQ_LIST,       // list of 5-tone sequences
+	MENU_PAGER_SEQ_EDIT,       // fields of one sequence
+	MENU_PAGER_SEQ_NAME,       // name entry (multi-tap)
+	MENU_PAGER_SEQ_CODE,       // 5-digit code entry
+	MENU_PAGER_SEQ_ALARM,      // alarm type with preview
+	MENU_PAGER_SEQ_DURATION,   // maximum alarm duration
+	MENU_PAGER_PIN_CONFIG,
+	MENU_PAGER_CHANNEL_SELECT,
+	MENU_PAGER_ALARM_START,    // when loud alarms may start
+	MENU_PAGER_CHANNEL_KEYS,   // UP/DOWN change the channel on the home screen
 } MenuPagerState_t;
 
 // Initialize pager menu system

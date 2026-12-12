@@ -5,14 +5,14 @@
 
 // EEPROM map (24C64, 8 KiB, written in 8-byte pages)
 //
-//   0x0000 - 0x000F  Settings_t (this file)
-//   0x0010 - 0x1DFF  free
+//   0x0000 - 0x1CFF  CHIRP channel codeplug
+//   0x1D00 - 0x1D0F  Settings_t (this file)
+//   0x1D10 - 0x1DFF  Pager settings
 //   0x1E00 - 0x1FFF  factory calibration - never written by this firmware
 //
-// The stock layout is NOT used: flashing this firmware overwrites the start
-// of the old channel memory. Back up the EEPROM before switching.
+// CHIRP uploads 0x0000-0x1CFF and 0x1D10-0x1DFF (console.c skips 0x1D00-0x1D0F).
 
-#define SETTINGS_EEPROM_ADDR 0x0000
+#define SETTINGS_EEPROM_ADDR 0x1D00
 #define SETTINGS_MAGIC       0x314D354Bu  // "K5M1"
 
 typedef enum {
@@ -30,7 +30,8 @@ typedef struct {
     uint8_t  step_index;  // index into STEP_TABLE
     uint8_t  squelch;     // 0 (open) .. 9
     uint8_t  backlight;   // 0..255
-    uint8_t  reserved[3];
+    uint8_t  channel_number; // selected CHIRP memory, 1..200
+    uint8_t  reserved[2];
 } Settings_t;
 
 _Static_assert(sizeof(Settings_t) == 16, "Settings_t must be two EEPROM pages");

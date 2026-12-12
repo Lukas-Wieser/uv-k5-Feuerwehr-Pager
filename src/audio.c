@@ -8,8 +8,10 @@
 #include <string.h>
 
 #include "audio.h"
+#include "board.h"
 #include "driver/bk4819.h"
 #include "driver/systick.h"
+#include "radio.h"
 
 typedef enum {
     AUDIO_STATE_IDLE,
@@ -30,6 +32,18 @@ static AudioContext_t sAudio = {
     .state = AUDIO_STATE_IDLE,
 };
 
+// Woop: rising sweep 600..1400 Hz every 400 ms. Wail: slow up/down sweep over 3 s.
+static uint16_t SirenFrequency(uint8_t pattern, uint32_t elapsed_ms)
+{
+    if (pattern == 0) {
+        return (uint16_t)(600 + (elapsed_ms % 400) * 2);
+    }
+
+    const uint32_t phase = elapsed_ms % 3000;
+    const uint32_t ramp = phase < 1500 ? phase : 3000 - phase;
+    return (uint16_t)(600 + ramp * 8 / 15);
+}
+
 void AUDIO_Init(void)
 {
     memset(&sAudio, 0, sizeof(sAudio));
@@ -38,37 +52,40 @@ void AUDIO_Init(void)
 
 void AUDIO_PlayTone(uint16_t freq, uint16_t duration_ms)
 {
-    // Set beep mode in BK4819
-    BK4819_SetAF(BK4819_AF_BEEP);
-    
-    // Store context for tick handler
     sAudio.state = AUDIO_STATE_TONE;
     sAudio.freq = freq;
     sAudio.duration_ms = duration_ms;
     sAudio.elapsed_ms = 0;
     sAudio.is_looping = false;
+
+    BOARD_SetAudioAmp(true);
+    BK4819_StartTone(freq);
 }
 
 void AUDIO_PlaySiren(uint8_t pattern, uint16_t duration_ms)
 {
-    // Set beep mode in BK4819
-    BK4819_SetAF(BK4819_AF_BEEP);
-    
-    // Store context for tick handler
     sAudio.state = AUDIO_STATE_SIREN;
     sAudio.siren_pattern = pattern;
     sAudio.duration_ms = duration_ms;
     sAudio.elapsed_ms = 0;
     sAudio.is_looping = false;
+    sAudio.freq = SirenFrequency(pattern, 0);
+
+    BOARD_SetAudioAmp(true);
+    BK4819_StartTone(sAudio.freq);
 }
 
 void AUDIO_Stop(void)
 {
-    // Switch back to FM mode (normal RX audio)
-    BK4819_SetAF(BK4819_AF_FM);
-    
+    if (sAudio.state == AUDIO_STATE_IDLE) {
+        return;
+    }
+
     sAudio.state = AUDIO_STATE_IDLE;
     sAudio.elapsed_ms = 0;
+
+    BK4819_StopTone();
+    RADIO_RestoreAudio();   // amplifier and AF path back to what RX wants
 }
 
 bool AUDIO_IsPlaying(void)
@@ -86,23 +103,17 @@ void AUDIO_Tick10ms(void)
     sAudio.elapsed_ms += 10;
     
     if (sAudio.state == AUDIO_STATE_TONE) {
-        if (sAudio.elapsed_ms >= sAudio.duration_ms) {
+        if (sAudio.duration_ms != 0 && sAudio.elapsed_ms >= sAudio.duration_ms) {
             AUDIO_Stop();
         }
     } else if (sAudio.state == AUDIO_STATE_SIREN) {
-        // Siren alternates between two frequencies
-        // Pattern 0: 800/1200 Hz alternating every 100ms (woop)
-        // Pattern 1: continuous sweep effect (simplified to alternating)
-        
-        uint32_t cycle_pos = (sAudio.elapsed_ms / 100) % 2;
-        
-        if (cycle_pos == 0) {
-            sAudio.freq = 800;
-        } else {
-            sAudio.freq = 1200;
+        const uint16_t freq = SirenFrequency(sAudio.siren_pattern, sAudio.elapsed_ms);
+        if (freq != sAudio.freq) {
+            sAudio.freq = freq;
+            BK4819_SetToneFrequency(freq);
         }
-        
-        if (sAudio.elapsed_ms >= sAudio.duration_ms) {
+
+        if (sAudio.duration_ms != 0 && sAudio.elapsed_ms >= sAudio.duration_ms) {
             AUDIO_Stop();
         }
     }

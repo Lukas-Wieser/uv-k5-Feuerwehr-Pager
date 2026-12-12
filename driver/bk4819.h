@@ -71,6 +71,11 @@ void     BK4819_SetupSquelch(
             uint8_t SquelchCloseGlitchThresh,
             uint8_t SquelchOpenGlitchThresh);
 void     BK4819_SetAF(BK4819_AF_Type_t AF);
+
+// Beep generator (TONE1) routed to the speaker path. The caller owns the amplifier.
+void     BK4819_StartTone(uint16_t frequency_hz);
+void     BK4819_SetToneFrequency(uint16_t frequency_hz);
+void     BK4819_StopTone(void);   // restores the RX chain
 void     BK4819_RX_TurnOn(void);
 void     BK4819_PickRXFilterPathBasedOnFrequency(uint32_t Frequency);
 
@@ -86,5 +91,9 @@ uint16_t BK4819_GetRSSI(void);        // raw, 0.5 dB/step
 int16_t  BK4819_GetRSSI_dBm(void);
 uint8_t  BK4819_GetGlitchIndicator(void);
 uint8_t  BK4819_GetExNoiceIndicator(void);
+
+void     BK4819_Enable5Tone(void);
+void     BK4819_Disable5Tone(void);
+uint8_t  BK4819_Get5ToneCode(void);
 
 #endif

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Simple build script for uv-k5-minimal firmware.
+Simple build script for uv-k5-pager firmware.
 Compiles all source files and links the firmware.
 """
 
@@ -11,7 +11,7 @@ import shutil
 from pathlib import Path
 
 # Configuration
-TARGET = "k5-minimal"
+TARGET = "uv-k5-pager"
 BUILD_DIR = "build"
 CROSS = "arm-none-eabi-"
 CC = CROSS + "gcc"
@@ -35,6 +35,7 @@ SRCS = [
     "src/app.c",
     "src/audio.c",
     "src/battery.c",
+    "src/channel.c",
     "src/board.c",
     "src/console.c",
     "src/font.c",

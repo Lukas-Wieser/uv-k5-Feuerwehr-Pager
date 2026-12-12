@@ -1,177 +1,333 @@
-// Alarm management and state machine for pager mode
+// Alarm engine for pager mode (see alarm.h for the rules)
 
-#include <string.h>
 #include <stdbool.h>
+#include <string.h>
 
 #include "alarm.h"
 #include "audio.h"
-#include "board.h"
+#include "radio.h"
+#include "settings.h"
+#include "settings_pager.h"
 
-// Alarm state machine
 typedef struct {
-	AlarmState_t state;
-	AlarmType_t current_type;
-	uint32_t alarm_ticks_remaining;
-	uint32_t post_alarm_rx_ticks;  // countdown for 5 min RX window
-	bool is_acknowledged;
-} AlarmStateMachine_t;
+	uint8_t     id;               // sequence index
+	AlarmType_t type;
+	uint16_t    ticks_remaining;  // 10 ms ticks
+	bool        running;
+	uint16_t    number;           // running alarm number 1..99
+	uint32_t    time_s;           // seconds since power-up of the last trigger
+} AlarmEvent_t;
 
-static AlarmStateMachine_t sAlarmState = {
-	.state = ALARM_STATE_IDLE,
-	.current_type = ALARM_TYPE_TONE_440,
-	.alarm_ticks_remaining = 0,
-	.post_alarm_rx_ticks = 0,
-	.is_acknowledged = false,
-};
+#define NO_SOUND 0xFF
 
-// Default alarm configurations (can be overridden by settings)
-static AlarmConfig_t sAlarmConfigs[ALARM_TYPE_COUNT] = {
-	[ALARM_TYPE_TONE_440] = {
-		.type = ALARM_TYPE_TONE_440,
-		.duration_ms = 3000,
-		.post_alarm_rx_ms = 300000,  // 5 minutes
-		.loop = true,
-	},
-	[ALARM_TYPE_TONE_880] = {
-		.type = ALARM_TYPE_TONE_880,
-		.duration_ms = 3000,
-		.post_alarm_rx_ms = 300000,
-		.loop = true,
-	},
-	[ALARM_TYPE_SIREN_WOOP] = {
-		.type = ALARM_TYPE_SIREN_WOOP,
-		.duration_ms = 3000,
-		.post_alarm_rx_ms = 300000,
-		.loop = true,
-	},
-	[ALARM_TYPE_SIREN_WAIL] = {
-		.type = ALARM_TYPE_SIREN_WAIL,
-		.duration_ms = 3000,
-		.post_alarm_rx_ms = 300000,
-		.loop = true,
-	},
-};
+static AlarmEvent_t sEvents[ALARM_MAX_EVENTS];   // trigger order, oldest first
+static uint8_t  sEventCount;
+static uint8_t  sSoundId = NO_SOUND;             // event whose sound is playing
+static uint32_t sPostAlarmRxTicks;
+static uint16_t sHoldoffTicks;                   // sound waits until no new sequence came for this long
+static bool     sWaitForSquelch;                 // holdoff ends when the squelch has been closed for a moment
+static uint8_t  sQuietTicks;                     // how long the squelch has been closed
+static bool     sScreenVisible;
+static AlarmEntry_t sHistory[ALARM_HISTORY_MAX]; // dismissed alarms, newest first
+static uint8_t  sHistoryCount;
+static uint16_t sNextNumber = 1;
+static uint32_t sNowSeconds;
+static uint8_t  sSecondTicks;
 
-void ALARM_Init(void)
+static void ToEntry(const AlarmEvent_t *event, AlarmEntry_t *out)
 {
-	AUDIO_Init();
-	memset(&sAlarmState, 0, sizeof(sAlarmState));
-	sAlarmState.state = ALARM_STATE_IDLE;
+	out->id = event->id;
+	out->number = event->number;
+	out->time_s = event->time_s;
 }
 
-void ALARM_Start(AlarmType_t alarm_type)
+static void PushHistory(const AlarmEvent_t *event)
 {
-	if (alarm_type >= ALARM_TYPE_COUNT) {
-		return;
+	if (sHistoryCount < ALARM_HISTORY_MAX) {
+		sHistoryCount++;
 	}
+	memmove(&sHistory[1], &sHistory[0], (sHistoryCount - 1) * sizeof(sHistory[0]));
+	ToEntry(event, &sHistory[0]);
+}
 
-	AlarmConfig_t *config = &sAlarmConfigs[alarm_type];
+// Move an event that is over to the history and remove it from the screen list
+static void RetireEvent(uint8_t index)
+{
+	PushHistory(&sEvents[index]);
+	for (uint8_t i = index + 1; i < sEventCount; i++) {
+		sEvents[i - 1] = sEvents[i];
+	}
+	sEventCount--;
+}
 
-	sAlarmState.current_type = alarm_type;
-	sAlarmState.state = ALARM_STATE_ALARMING;
-	sAlarmState.alarm_ticks_remaining = config->duration_ms / 10;  // convert ms to 10ms ticks
-	sAlarmState.post_alarm_rx_ticks = (uint32_t)(config->post_alarm_rx_ms / 10);
-	sAlarmState.is_acknowledged = false;
+static bool IsAudible(AlarmType_t type)
+{
+	return type <= ALARM_TYPE_SIREN_WAIL;
+}
 
-	// Start audio playback
+static AlarmEvent_t *FindEvent(uint8_t id)
+{
+	for (uint8_t i = 0; i < sEventCount; i++) {
+		if (sEvents[i].id == id) {
+			return &sEvents[i];
+		}
+	}
+	return NULL;
+}
+
+static void StartSound(AlarmType_t alarm_type, uint16_t duration_ms)
+{
+	// duration 0 loops until AUDIO_Stop()
 	switch (alarm_type) {
 		case ALARM_TYPE_TONE_440:
-			AUDIO_PlayTone(440, config->duration_ms);
+			AUDIO_PlayTone(440, duration_ms);
 			break;
 		case ALARM_TYPE_TONE_880:
-			AUDIO_PlayTone(880, config->duration_ms);
+			AUDIO_PlayTone(880, duration_ms);
 			break;
 		case ALARM_TYPE_SIREN_WOOP:
-			AUDIO_PlaySiren(0, config->duration_ms);  // woop pattern
+			AUDIO_PlaySiren(0, duration_ms);  // woop pattern
 			break;
 		case ALARM_TYPE_SIREN_WAIL:
-			AUDIO_PlaySiren(1, config->duration_ms);  // wail pattern
+			AUDIO_PlaySiren(1, duration_ms);  // wail pattern
 			break;
 		default:
 			break;
 	}
+}
 
-	// Could flash LED or other visual indication
-	BOARD_SetBacklight(true);
+// Playback priority, low to high: none, 440 Hz, 880 Hz, woop, wail
+static uint8_t SoundRank(AlarmType_t type)
+{
+	return IsAudible(type) ? (uint8_t)(type + 1) : 0;
+}
+
+// Keep the playing sound if its event still runs; otherwise hand over to the running
+// audible event with the highest priority (the oldest one on a tie) or stay silent.
+static void UpdateSound(void)
+{
+	if (sSoundId != NO_SOUND) {
+		const AlarmEvent_t *current = FindEvent(sSoundId);
+		if (current && current->running) {
+			return;
+		}
+		AUDIO_Stop();
+		sSoundId = NO_SOUND;
+	}
+
+	const AlarmEvent_t *best = NULL;
+	for (uint8_t i = 0; i < sEventCount; i++) {
+		if (sEvents[i].running && IsAudible(sEvents[i].type)
+			&& (!best || SoundRank(sEvents[i].type) > SoundRank(best->type))) {
+			best = &sEvents[i];
+		}
+	}
+	if (!best || sHoldoffTicks > 0) {
+		return;   // the receiver is deaf while a sound plays, so keep listening first
+	}
+	sSoundId = best->id;
+	StartSound(best->type, 0);   // looped, ended by the event timer
+}
+
+void ALARM_Init(void)
+{
+	AUDIO_Init();
+	ALARM_Stop();
+}
+
+void ALARM_Trigger(uint8_t id, AlarmType_t type, uint16_t duration_ms, uint32_t post_alarm_rx_ms)
+{
+	if (type >= ALARM_TYPE_COUNT) {
+		return;
+	}
+	if (duration_ms == 0) {
+		duration_ms = ALARM_DEFAULT_DURATION_MS;
+	}
+	const uint16_t ticks = duration_ms / 10;
+
+	AlarmEvent_t *event = FindEvent(id);
+	if (event && !event->running) {
+		// the earlier alarm of this sequence is over: it becomes history, this is a new one
+		RetireEvent((uint8_t)(event - sEvents));
+		event = NULL;
+	}
+	if (!event) {
+		if (sEventCount >= ALARM_MAX_EVENTS) {
+			RetireEvent(0);
+		}
+		event = &sEvents[sEventCount++];
+		event->id = id;
+		event->ticks_remaining = 0;
+		event->number = sNextNumber;
+		sNextNumber = sNextNumber >= 99 ? 1 : sNextNumber + 1;
+	}
+	event->time_s = sNowSeconds;
+
+	if (event->ticks_remaining < ticks) {
+		event->ticks_remaining = ticks;
+	}
+	event->type = type;
+	event->running = true;
+
+	sPostAlarmRxTicks = post_alarm_rx_ms / 10;
+	sScreenVisible = true;
+	sWaitForSquelch = gSettingsPager.alarm_start == ALARM_START_SQUELCH && gSettings.squelch != 0;
+	sHoldoffTicks = (sWaitForSquelch ? ALARM_SQUELCH_MAX_WAIT_MS : ALARM_SOUND_HOLDOFF_MS) / 10;
+	sQuietTicks = 0;
+
+	UpdateSound();
+}
+
+void ALARM_Preview(AlarmType_t alarm_type, uint16_t duration_ms)
+{
+	if (alarm_type >= ALARM_TYPE_COUNT || !IsAudible(alarm_type) || ALARM_IsRunning()) {
+		return;
+	}
+	StartSound(alarm_type, duration_ms);
+}
+
+void ALARM_StopPreview(void)
+{
+	if (!ALARM_IsRunning()) {
+		AUDIO_Stop();
+	}
+}
+
+bool ALARM_IsRunning(void)
+{
+	for (uint8_t i = 0; i < sEventCount; i++) {
+		if (sEvents[i].running) {
+			return true;
+		}
+	}
+	return false;
+}
+
+bool ALARM_Silence(void)
+{
+	if (!ALARM_IsRunning()) {
+		return false;
+	}
+	// silence everything, keep the message on screen
+	sHoldoffTicks = 0;
+	for (uint8_t i = 0; i < sEventCount; i++) {
+		sEvents[i].running = false;
+		sEvents[i].ticks_remaining = 0;
+	}
+	UpdateSound();
+	return true;
 }
 
 void ALARM_Acknowledge(void)
 {
-	if (sAlarmState.state != ALARM_STATE_IDLE) {
-		sAlarmState.is_acknowledged = true;
-		AUDIO_Stop();
+	if (ALARM_Silence()) {
+		return;
 	}
+	// Alarms already over: move them to the history, the oldest first so the
+	// newest one ends up on top
+	for (uint8_t i = 0; i < sEventCount; i++) {
+		PushHistory(&sEvents[i]);
+	}
+	sEventCount = 0;
+	sScreenVisible = false;
+}
+
+bool ALARM_IsScreenVisible(void)
+{
+	return sScreenVisible;
+}
+
+bool ALARM_ShowHistory(void)
+{
+	if (sHistoryCount == 0) {
+		return false;
+	}
+	sScreenVisible = true;
+	return true;
+}
+
+uint8_t ALARM_GetHistoryCount(void)
+{
+	return sHistoryCount;
+}
+
+bool ALARM_GetHistory(uint8_t position, AlarmEntry_t *entry)
+{
+	if (position >= sHistoryCount || !entry) {
+		return false;
+	}
+	*entry = sHistory[position];
+	return true;
+}
+
+uint8_t ALARM_GetEventCount(void)
+{
+	return sEventCount;
+}
+
+bool ALARM_GetEvent(uint8_t position, AlarmEntry_t *entry)
+{
+	if (position >= sEventCount || !entry) {
+		return false;
+	}
+	ToEntry(&sEvents[position], entry);
+	return true;
 }
 
 void ALARM_Stop(void)
 {
 	AUDIO_Stop();
-	sAlarmState.state = ALARM_STATE_IDLE;
-	sAlarmState.alarm_ticks_remaining = 0;
-	sAlarmState.post_alarm_rx_ticks = 0;
-	sAlarmState.is_acknowledged = false;
+	memset(sEvents, 0, sizeof(sEvents));
+	sEventCount = 0;
+	sSoundId = NO_SOUND;
+	sHoldoffTicks = 0;
+	sPostAlarmRxTicks = 0;
+	sScreenVisible = false;
 }
 
 void ALARM_Tick10ms(void)
 {
-	AUDIO_Tick10ms();
+	if (++sSecondTicks >= 100) {
+		sSecondTicks = 0;
+		sNowSeconds++;
+	}
 
-	switch (sAlarmState.state) {
-		case ALARM_STATE_IDLE:
-			break;
-
-		case ALARM_STATE_ALARMING:
-			if (sAlarmState.is_acknowledged || sAlarmState.alarm_ticks_remaining == 0) {
-				// Transition to silenced state (but keep RX open)
-				sAlarmState.state = ALARM_STATE_SILENCED;
-				AUDIO_Stop();
-			} else {
-				sAlarmState.alarm_ticks_remaining--;
+	if (sHoldoffTicks > 0) {
+		if (sWaitForSquelch) {
+			if (RADIO_IsSquelchOpen()) {
+				sQuietTicks = 0;
+			} else if (++sQuietTicks >= ALARM_SQUELCH_QUIET_MS / 10) {
+				sHoldoffTicks = 1;   // channel is free: the sound may start now
 			}
-			break;
-
-		case ALARM_STATE_SILENCED:
-			if (sAlarmState.post_alarm_rx_ticks > 0) {
-				sAlarmState.post_alarm_rx_ticks--;
-			} else {
-				// Post-alarm RX window expired
-				ALARM_Stop();
-			}
-			break;
+		}
+		sHoldoffTicks--;
 	}
-}
 
-AlarmState_t ALARM_GetState(void)
-{
-	return sAlarmState.state;
-}
-
-AlarmType_t ALARM_GetCurrentType(void)
-{
-	return sAlarmState.current_type;
-}
-
-uint32_t ALARM_GetRemainingTicks(void)
-{
-	return sAlarmState.alarm_ticks_remaining;
-}
-
-void ALARM_SetConfig(AlarmType_t type, const AlarmConfig_t *config)
-{
-	if (type < ALARM_TYPE_COUNT && config) {
-		memcpy(&sAlarmConfigs[type], config, sizeof(AlarmConfig_t));
+	for (uint8_t i = 0; i < sEventCount; i++) {
+		if (!sEvents[i].running) {
+			continue;
+		}
+		// the sound length counts from the moment the sound may start
+		if (sHoldoffTicks > 0 && IsAudible(sEvents[i].type)) {
+			continue;
+		}
+		if (sEvents[i].ticks_remaining > 0) {
+			sEvents[i].ticks_remaining--;
+		}
+		if (sEvents[i].ticks_remaining == 0) {
+			sEvents[i].running = false;
+		}
 	}
-}
 
-AlarmConfig_t ALARM_GetConfig(AlarmType_t type)
-{
-	if (type >= ALARM_TYPE_COUNT) {
-		return sAlarmConfigs[0];  // return default
+	UpdateSound();
+
+	if (!ALARM_IsRunning() && sPostAlarmRxTicks > 0) {
+		sPostAlarmRxTicks--;
 	}
-	return sAlarmConfigs[type];
 }
 
 bool ALARM_IsPostAlarmRxActive(void)
 {
-	return sAlarmState.state == ALARM_STATE_SILENCED && sAlarmState.post_alarm_rx_ticks > 0;
+	// open from the first alarm on; the window only runs down once no alarm is running
+	return sPostAlarmRxTicks > 0;
 }

@@ -2,6 +2,7 @@
 
 #include "driver/bk4819.h"
 #include "driver/eeprom.h"
+#include "channel.h"
 #include "radio.h"
 #include "settings.h"
 
@@ -17,6 +18,13 @@ static void Defaults(void)
     gSettings.step_index = RADIO_DEFAULT_STEP_INDEX;
     gSettings.squelch    = 3;
     gSettings.backlight  = 160;
+    gSettings.channel_number = 1;
+
+    // Programmed channels are never modified; start on the first one if present.
+    RadioChannel_t channel;
+    uint8_t index;
+    if (CHANNEL_FindNext(CHANNEL_COUNT - 1, 1, &index, &channel))
+        CHANNEL_ApplyToSettings(index, &channel);
 }
 
 void SETTINGS_Load(void)
@@ -28,7 +36,9 @@ void SETTINGS_Load(void)
         || gSettings.modulation >= MOD_COUNT
         || gSettings.bandwidth > BK4819_FILTER_BW_NARROWER
         || gSettings.step_index >= RADIO_STEP_COUNT
-        || gSettings.squelch > 9)
+        || gSettings.squelch > 9
+        || gSettings.channel_number == 0
+        || gSettings.channel_number > 200)
     {
         Defaults();
         SETTINGS_Save();

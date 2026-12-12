@@ -25,3 +25,11 @@ Taken from upstream (lightly modified or unchanged):
 
 external/CMSIS/ contains headers from ARM CMSIS 5 (Apache-2.0), see
 external/CMSIS/LICENSE.txt.
+
+Feuerwehr Pager additions (ZVEI 5-tone pager, alarm engine, CHIRP support) by
+Lukas Wieser, based on uv-k5-minimal by Andy Smith (https://github.com/nsnw/uv-k5-minimal).
+
+tools/chirp/uv_k5_feuerwehr_pager.py is a driver module for CHIRP
+(https://chirpmyradio.com). It imports and extends CHIRP's UV-K5 driver, which is
+licensed under the GNU GPL v3, and is therefore distributed under the GPL-3.0-or-later
+rather than Apache-2.0. The rest of this repository stays Apache-2.0.

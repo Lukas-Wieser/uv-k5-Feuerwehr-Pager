@@ -31,38 +31,71 @@ uint8_t GFX_TextWidth(const char *s)
     return (uint8_t)(strlen(s) * (GFX_CHAR_W + 1));
 }
 
+uint8_t GFX_BigText(uint8_t x, uint8_t page, const char *s)
+{
+    if (page + 1 >= LCD_PAGES)
+        return x;
+
+    for (; *s; s++) {
+        if (x + GFX_BIG_TEXT_CHAR_W - 2 > LCD_WIDTH)
+            break;
+
+        const char c = *s;
+        if (c > ' ' && c <= '~') {
+            const uint8_t *glyph = gFontSmall[c - '!'];
+            for (uint8_t column = 0; column < GFX_CHAR_W; column++) {
+                for (uint8_t row = 0; row < 8; row++) {
+                    if (!(glyph[column] & (1u << row)))
+                        continue;
+
+                    for (uint8_t dx = 0; dx < 2; dx++) {
+                        for (uint8_t dy = 0; dy < 2; dy++) {
+                            const uint8_t pixel_y = page * 8 + row * 2 + dy;
+                            gFrameBuffer[pixel_y / 8][x + column * 2 + dx]
+                                |= 1u << (pixel_y % 8);
+                        }
+                    }
+                }
+            }
+        }
+        x += GFX_BIG_TEXT_CHAR_W;
+    }
+    return x;
+}
+
+uint8_t GFX_TextTall(uint8_t x, uint8_t page, const char *s)
+{
+    if (page + 1 >= LCD_PAGES)
+        return x;
+
+    for (; *s; s++) {
+        if (x + GFX_CHAR_W > LCD_WIDTH)
+            break;
+
+        const char c = *s;
+        if (c > ' ' && c <= '~') {
+            const uint8_t *glyph = gFontSmall[c - '!'];
+            for (uint8_t column = 0; column < GFX_CHAR_W; column++) {
+                for (uint8_t row = 0; row < 8; row++) {
+                    if (!(glyph[column] & (1u << row)))
+                        continue;
+
+                    for (uint8_t dy = 0; dy < 2; dy++) {
+                        const uint8_t pixel_y = page * 8 + row * 2 + dy;
+                        gFrameBuffer[pixel_y / 8][x + column] |= 1u << (pixel_y % 8);
+                    }
+                }
+            }
+        }
+        x += GFX_CHAR_W + 1;
+    }
+    return x;
+}
+
 void GFX_TextRight(uint8_t right_x, uint8_t page, const char *s)
 {
     const uint8_t w = GFX_TextWidth(s);
     GFX_Text(w > right_x ? 0 : right_x - w, page, s);
-}
-
-uint8_t GFX_BigDigits(uint8_t x, uint8_t page, const char *s)
-{
-    if (page + 1 >= LCD_PAGES)
-        return x;
-    for (; *s; s++) {
-        const char c = *s;
-        if (c == '.') {
-            if (x + 3 <= LCD_WIDTH)
-                memset(&gFrameBuffer[page + 1][x], 0x60, 2);
-            x += 4;
-            continue;
-        }
-        if (x + GFX_BIG_W > LCD_WIDTH)
-            break;
-        int idx = -1;
-        if (c >= '0' && c <= '9')
-            idx = c - '0';
-        else if (c == '-')
-            idx = 10;
-        if (idx >= 0) {
-            memcpy(&gFrameBuffer[page][x],     &gFontBigDigits[idx][0],  GFX_BIG_W);
-            memcpy(&gFrameBuffer[page + 1][x], &gFontBigDigits[idx][10], GFX_BIG_W);
-        }
-        x += GFX_BIG_W + 2;
-    }
-    return x;
 }
 
 void GFX_HLine(uint8_t x0, uint8_t x1, uint8_t y)

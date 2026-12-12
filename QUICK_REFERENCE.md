@@ -4,7 +4,7 @@
 
 ```bash
 # 1. Build firmware
-cd C:\Users\test\source\repos\uv-k5-minimal
+cd uv-k5-Feuerwehr-Pager
 python3 build.py
 
 # 2. Find binary

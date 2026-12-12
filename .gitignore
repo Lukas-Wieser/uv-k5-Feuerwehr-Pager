@@ -7,3 +7,11 @@ __pycache__/
 *.jsonl
 .venv/
 *.egg-info/
+*.log
+build_out*.txt
+build_output*.txt
+# generated test audio (see tools/zvei_wav_gen.py and tools/tone_wav_gen.py)
+test/*.wav
+test/*.raw
+# CHIRP images contain the radio's channel and pager settings
+*.img

@@ -443,6 +443,43 @@ void BK4819_SetFilterBandwidth(const BK4819_FilterBandwidth_t Bandwidth, const b
 }
 
 
+void BK4819_Enable5Tone(void)
+{
+    // BK4819 SelCall coefficients (signed Q7, 128*cos(2*pi*f/fs), fs ~ 8.4 kHz)
+    // for the ZVEI-1 symbols, ordered by frequency (index 0 = 1060 Hz ... 10 = 2600 Hz).
+    // Slots 11-15 are parked at ~0 Hz (0x7F). Left at their power-on values
+    // (DTMF defaults, slot 12 is ~2411 Hz) they compete with slot 9 and the chip
+    // then drops the 2400 Hz symbol (ZVEI digit 0) completely.
+    static const uint8_t coefficients[16] = {
+        0x5A, 0x53, 0x4B, 0x41, 0x36, 0x2A, 0x1B, 0x0B, 0xF8, 0xE5, 0xD3,
+        0x7F, 0x7F, 0x7F, 0x7F, 0x7F
+    };
+
+    for (uint8_t i = 0; i < sizeof(coefficients); i++) {
+        BK4819_WriteRegister(BK4819_REG_09, ((uint16_t)i << 12) | coefficients[i]);
+    }
+
+    BK4819_WriteRegister(BK4819_REG_21, 0x06FD);
+    // Threshold 24 (chip default), verified on hardware with an NFM-modulated
+    // ZVEI sequence at about -60 dBm. Raising the threshold is untested.
+    BK4819_WriteRegister(BK4819_REG_24,
+        (1u << 15) |      // ???
+        (24u << 7) |      // threshold
+        (1u << 5) |       // enable
+        (0u << 4) |       // 0 = SelCall mode
+        14u);             // max symbol number
+}
+
+void BK4819_Disable5Tone(void)
+{
+    BK4819_WriteRegister(BK4819_REG_24, 0);
+}
+
+uint8_t BK4819_Get5ToneCode(void)
+{
+    return (BK4819_ReadRegister(BK4819_REG_0B) >> 8) & 0x0F;
+}
+
 void BK4819_SetFrequency(uint32_t Frequency)
 {
     BK4819_WriteRegister(BK4819_REG_38, (Frequency >>  0) & 0xFFFF);
@@ -537,6 +574,35 @@ void BK4819_SetAF(BK4819_AF_Type_t AF)
     //
 //  BK4819_WriteRegister(BK4819_REG_47, 0x6040 | (AF << 8));
     BK4819_WriteRegister(BK4819_REG_47, (6u << 12) | (AF << 8) | (1u << 6));
+}
+
+void BK4819_SetToneFrequency(uint16_t frequency_hz)
+{
+    // REG_71 = f * 10.32444; fits 32 bit up to ~3 kHz
+    BK4819_WriteRegister(BK4819_REG_71,
+        (uint16_t)(((uint32_t)frequency_hz * 1353245u + (1u << 16)) >> 17));
+}
+
+void BK4819_StartTone(uint16_t frequency_hz)
+{
+    BK4819_WriteRegister(BK4819_REG_50, 0xBB20);   // enter TX mute while the tone path is set up
+    BK4819_SetAF(BK4819_AF_BEEP);
+    BK4819_WriteRegister(BK4819_REG_70, BK4819_REG_70_ENABLE_TONE1 | (96u << BK4819_REG_70_SHIFT_TONE1_TUNING_GAIN));
+    BK4819_WriteRegister(BK4819_REG_30, 0);
+    BK4819_WriteRegister(BK4819_REG_30,
+        BK4819_REG_30_ENABLE_AF_DAC |
+        BK4819_REG_30_ENABLE_DISC_MODE |
+        BK4819_REG_30_ENABLE_TX_DSP);
+    BK4819_SetToneFrequency(frequency_hz);
+    BK4819_WriteRegister(BK4819_REG_50, 0x3B20);   // exit TX mute, otherwise the tone stays silent
+}
+
+void BK4819_StopTone(void)
+{
+    BK4819_WriteRegister(BK4819_REG_70, 0);
+    BK4819_SetAF(BK4819_AF_MUTE);
+    BK4819_WriteRegister(BK4819_REG_50, 0x3B20);
+    BK4819_RX_TurnOn();
 }
 
 void BK4819_SetRegValue(RegisterSpec s, uint16_t v) {

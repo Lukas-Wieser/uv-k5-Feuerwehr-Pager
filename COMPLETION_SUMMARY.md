@@ -58,7 +58,7 @@ src/
 
 ### Step 1: Build Firmware
 ```bash
-cd C:\Users\test\source\repos\uv-k5-minimal
+cd uv-k5-Feuerwehr-Pager
 python3 build.py
 ```
 → Creates `build/k5-minimal.bin` (15 KB, ready to flash)

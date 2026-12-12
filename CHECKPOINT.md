@@ -128,7 +128,7 @@ Transform Quansheng UV-K5 minimal firmware into a Feuerwehr (German fire departm
 
 ### Quick Build
 ```bash
-cd C:\Users\test\source\repos\uv-k5-minimal
+cd uv-k5-Feuerwehr-Pager
 python3 build.py
 ```
 

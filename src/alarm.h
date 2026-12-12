@@ -4,63 +4,104 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-// Alarm management and state machine for pager mode
+// Alarm engine for pager mode.
+//
+// Several 5-tone sequences can trigger alarms shortly after each other. Every sequence
+// (identified by its index) is one alarm event. Events are shown on the alarm screen
+// in the order they were triggered; sound and blinking last as long as an event runs.
+//
+// Sound rules: a running audible alarm is never interrupted by a later one, silent
+// alarms (ALARM_TYPE_NONE) never make sound and never stop sound. When the sound may
+// start, the running audible event with the highest priority plays (low to high: 440 Hz,
+// 880 Hz, woop, wail; the oldest one on a tie); when a sound ends the next one takes over.
 
 typedef enum {
 	ALARM_TYPE_TONE_440,     // 440 Hz beep
 	ALARM_TYPE_TONE_880,     // 880 Hz beep
 	ALARM_TYPE_SIREN_WOOP,   // Woop-woop siren tone
 	ALARM_TYPE_SIREN_WAIL,   // Continuous wail siren
-	ALARM_TYPE_CUSTOM_1,     // Custom audio (expandable)
+	ALARM_TYPE_NONE,         // Silent: screen blinks, no sound
+	ALARM_TYPE_CUSTOM_1,     // Reserved (expandable)
 	ALARM_TYPE_CUSTOM_2,
 	ALARM_TYPE_COUNT
 } AlarmType_t;
 
-typedef enum {
-	ALARM_STATE_IDLE,        // No alarm active
-	ALARM_STATE_ALARMING,    // Alarm is sounding
-	ALARM_STATE_SILENCED,    // Alarm silenced (waiting for timeout or manual reset)
-} AlarmState_t;
+#define ALARM_MAX_EVENTS 16
+#define ALARM_HISTORY_MAX 16
 
-// Alarm parameters (can be customized via settings menu)
+// One alarm as listed on the alarm screen
 typedef struct {
-	AlarmType_t type;
-	uint16_t    duration_ms;     // how long to play alarm (until quitted or timeout)
-	uint32_t    post_alarm_rx_ms; // 5 min = 300000 ms, time to keep RX open after alarm
-	bool        loop;            // loop the alarm sound or play once
-} AlarmConfig_t;
+	uint8_t  id;        // sequence index
+	uint16_t number;    // running alarm number 1..999 (wraps)
+	uint32_t time_s;    // seconds since power-up of the (last) trigger
+} AlarmEntry_t;
+#define ALARM_DEFAULT_DURATION_MS 30000u
+
+// Audible alarms start only after this long without a new matching 5-tone sequence:
+// the BK4819 cannot listen while it plays a tone, and sequences often follow each
+// other with a siren signal in between. Screen and blinking start immediately.
+#define ALARM_SOUND_HOLDOFF_MS 7000u
+
+// When a loud alarm may start (setting "Alarm start"):
+//   TIMER   - after ALARM_SOUND_HOLDOFF_MS without a new sequence
+//   SQUELCH - once the squelch has been closed for a moment, i.e. nobody is talking on
+//             the channel; falls back to ALARM_SQUELCH_MAX_WAIT_MS if the channel stays busy
+//             and to TIMER when the squelch level is 0 (squelch never closes)
+typedef enum {
+	ALARM_START_TIMER = 0,
+	ALARM_START_SQUELCH = 1,
+} AlarmStart_t;
+
+#define ALARM_SQUELCH_QUIET_MS     1000u
+#define ALARM_SQUELCH_MAX_WAIT_MS  60000u
 
 // Initialize alarm system
 void ALARM_Init(void);
 
-// Start an alarm with the given type
-void ALARM_Start(AlarmType_t alarm_type);
+// Trigger the alarm of a sequence. duration_ms is the maximum length (0 = default);
+// PTT stops it earlier. Triggering a sequence that is already running extends it.
+// post_alarm_rx_ms == 0 keeps the channel audio closed after alarms.
+void ALARM_Trigger(uint8_t id, AlarmType_t type, uint16_t duration_ms, uint32_t post_alarm_rx_ms);
 
-// Acknowledge/silence the current alarm
+// Play the sound of an alarm type without triggering an alarm (settings menu).
+// Ignored while an alarm is running or for ALARM_TYPE_NONE. Stop with ALARM_StopPreview().
+void ALARM_Preview(AlarmType_t alarm_type, uint16_t duration_ms);
+void ALARM_StopPreview(void);
+
+// EXIT or PTT: stop sound and blinking of all running alarms (the alarm screen stays).
+// Returns false if no alarm was running.
+bool ALARM_Silence(void);
+
+// EXIT: silence running alarms; if none are running, dismiss the alarm screen and move
+// its alarms to the history.
 void ALARM_Acknowledge(void);
 
-// Stop the current alarm completely
+// True while the alarm message must be shown on the display
+bool ALARM_IsScreenVisible(void);
+
+// True while at least one alarm event is running (sound and/or blinking)
+bool ALARM_IsRunning(void);
+
+// Events shown on the alarm screen, oldest first
+uint8_t ALARM_GetEventCount(void);
+bool ALARM_GetEvent(uint8_t position, AlarmEntry_t *entry);
+
+// History of dismissed alarms (RAM only, lost on power-off), newest first. Dismissing
+// the alarm screen moves its events here; the oldest entries fall out when full.
+uint8_t ALARM_GetHistoryCount(void);
+bool ALARM_GetHistory(uint8_t position, AlarmEntry_t *entry);
+
+// Open the alarm screen to look at the history. False if the history is empty.
+bool ALARM_ShowHistory(void);
+
+// Stop everything and clear the alarm screen
 void ALARM_Stop(void);
 
-// Poll the alarm system (call every 10ms)
+// Poll the alarm engine (call every 10ms; audio is ticked separately)
 void ALARM_Tick10ms(void);
 
-// Get current alarm state
-AlarmState_t ALARM_GetState(void);
-
-// Get current alarm type (if any)
-AlarmType_t ALARM_GetCurrentType(void);
-
-// Get remaining time until alarm auto-stops (in 10ms ticks)
-uint32_t ALARM_GetRemainingTicks(void);
-
-// Set the alarm configuration for a specific type
-void ALARM_SetConfig(AlarmType_t type, const AlarmConfig_t *config);
-
-// Get current alarm configuration
-AlarmConfig_t ALARM_GetConfig(AlarmType_t type);
-
-// Is the radio in post-alarm reception mode? (5 min RX window)
+// Is the channel audio opened for the alarm? True from the first alarm on (while no
+// alarm tone plays) and for the post-alarm RX window (5 min) after the last alarm ended.
 bool ALARM_IsPostAlarmRxActive(void);
 
 #endif

@@ -1,6 +1,6 @@
-# k5-minimal - bare receiver firmware for the Quansheng UV-K5 (DP32G030)
+# uv-k5-pager - minimal pager firmware for the Quansheng UV-K5 (DP32G030)
 
-TARGET    ?= k5-minimal
+TARGET    ?= uv-k5-pager
 VERSION   ?= 0.1.0
 BUILD_ID  ?= $(shell git describe --always --dirty 2>/dev/null || echo dev)
 BUILD     := build
@@ -28,6 +28,7 @@ SRCS := \
 	src/app.c \
 	src/audio.c \
 	src/battery.c \
+	src/channel.c \
 	src/board.c \
 	src/console.c \
 	src/font.c \

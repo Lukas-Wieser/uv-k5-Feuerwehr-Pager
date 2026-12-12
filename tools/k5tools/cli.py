@@ -1,4 +1,4 @@
-"""k5: command-line tools for the Quansheng UV-K5 and the k5-minimal firmware."""
+"""k5: command-line tools for the Quansheng UV-K5 pager firmware."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from .console import K5Console
 from .protocol import Link
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_IMAGE = REPO_ROOT / "build" / "k5-minimal.bin"
+DEFAULT_IMAGE = REPO_ROOT / "build" / "uv-k5-pager.bin"
 
 
 # ---------------------------------------------------------------- port handling
@@ -87,11 +87,11 @@ def _console(ctx: click.Context) -> K5Console:
                    "auto-detect if exactly one USB serial adapter is present.")
 @click.pass_context
 def cli(ctx: click.Context, port: str | None) -> None:
-    """Tools for the Quansheng UV-K5 and the k5-minimal firmware.
+    """Tools for the Quansheng UV-K5 pager firmware.
 
     \b
     Flashing and EEPROM backup talk to the radio's bootloader / stock firmware.
-    console, version, reg and tune need k5-minimal running.
+    console, version and reg need the pager firmware running.
     """
     ctx.obj = {"port": port}
 
@@ -120,7 +120,7 @@ def ports() -> None:
 @click.option("--wait", default=30, show_default=True, help="Seconds to wait for the bootloader.")
 @click.pass_context
 def flash(ctx: click.Context, image: Path | None, retries: int, version_string: str, wait: int) -> None:
-    """Flash a raw firmware IMAGE (default: build/k5-minimal.bin).
+    """Flash a raw firmware IMAGE (default: build/uv-k5-pager.bin).
 
     Put the radio in bootloader mode first: hold PTT while switching it on
     (the flashlight LED lights). Use the raw .bin, not .packed.bin.
@@ -190,7 +190,7 @@ def backup(ctx: click.Context, output: Path, size: str, force: bool) -> None:
 @cli.command()
 @click.pass_context
 def console(ctx: click.Context) -> None:
-    """Interactive k5-minimal debug console.
+    """Interactive pager firmware debug console.
 
     \b
     Commands (hex unless noted):
@@ -200,7 +200,9 @@ def console(ctx: click.Context) -> None:
       t FREQ           tune, decimal 10 Hz units (14439000 = 144.390 MHz)
       d N              read N words from the FSK FIFO
       p N              words to auto-read per FIFO-almost-full interrupt
-    Events: "I ssss" interrupt status, "D ..." FIFO words.
+      Events: "I ssss Cx A/X Bbbbb Rrrr" 5-tone symbol index, RSSI-gate result,
+              raw REG_0B and RSSI (REG_67 & 0x1FF; dBm = value / 2 - 160);
+              "I ssss" other interrupt status; "D ..." FIFO words.
     Ctrl-D or Ctrl-C to quit.
     """
     k = _console(ctx)
@@ -209,7 +211,9 @@ def console(ctx: click.Context) -> None:
     def printer() -> None:
         while True:
             ts, line = k.lines.get()
-            click.echo(f"{time.strftime('%H:%M:%S', time.localtime(ts))} {line}")
+            timestamp = time.strftime("%H:%M:%S", time.localtime(ts))
+            milliseconds = int((ts % 1) * 1000)
+            click.echo(f"{timestamp}.{milliseconds:03d} {line}")
 
     threading.Thread(target=printer, daemon=True).start()
     try:

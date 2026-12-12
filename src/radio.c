@@ -6,12 +6,15 @@
 // DTMF, scrambler or compander.
 
 #include "board.h"
+#include "audio.h"
 #include "console.h"
 #include "driver/bk4819.h"
 #include "driver/eeprom.h"
 #include "driver/system.h"
 #include "radio.h"
 #include "settings.h"
+#include "settings_pager.h"
+#include "zvei.h"
 
 // 100 Hz, 1k, 2.5k, 5k, 6.25k, 10k, 12.5k, 25k, 100k
 const uint16_t RADIO_STEP_TABLE[RADIO_STEP_COUNT] = {
@@ -28,22 +31,25 @@ const uint16_t RADIO_STEP_TABLE[RADIO_STEP_COUNT] = {
 #define SQUELCH_CAL_UHF 0x1E00
 #define SQUELCH_CAL_VHF 0x1E60
 #define SQUELCH_VHF_BELOW 17400000u  // 174 MHz
+// Reject idle decoder hits near the measured -101 dBm noise floor. The
+// squelch level is deliberately not part of this gate: raising it to quiet
+// the audio must not make weak alarm calls undecodable.
+#define ZVEI_RSSI_FLOOR_DBM (-97)
 
 static bool sSquelchOpen;
 static bool sMonitor;
 static bool sAudioOpen;
+static uint8_t sSquelchSampleTicks;
+static uint8_t sSquelchHang;
 
+#define SQUELCH_HANG_SAMPLES 10   // 200 ms
 bool RADIO_IsValidFrequency(uint32_t f)
 {
     return (f >= FREQ_MIN && f < FREQ_GAP_LOWER) || (f >= FREQ_GAP_UPPER && f <= FREQ_MAX);
 }
 
-static void SetAudio(bool open)
+static void ApplyAudio(bool open)
 {
-    if (open == sAudioOpen)
-        return;
-    sAudioOpen = open;
-
     if (open) {
         static const BK4819_AF_Type_t af[MOD_COUNT] = {
             [MOD_FM]  = BK4819_AF_FM,
@@ -59,9 +65,30 @@ static void SetAudio(bool open)
     BK4819_ToggleGpioOut(BK4819_GPIO6_PIN2_GREEN, open);
 }
 
+static void SetAudio(bool open)
+{
+    if (open == sAudioOpen)
+        return;
+    sAudioOpen = open;
+    ApplyAudio(open);
+}
+
+void RADIO_RestoreAudio(void)
+{
+    ApplyAudio(sAudioOpen);
+}
+
 static void UpdateAudio(void)
 {
-    SetAudio(sMonitor || sSquelchOpen);
+    // A playing alarm tone owns the speaker path until it stops
+    if (AUDIO_IsPlaying())
+        return;
+
+
+    const bool squelch_open = gSettings.squelch == 0 || sSquelchOpen;
+    const bool pager_rx_enabled = gSettingsPager.mode != PAGER_MODE_STANDARD
+        || ALARM_IsPostAlarmRxActive();
+    SetAudio(sMonitor || (pager_rx_enabled && squelch_open));
 }
 
 static void ConfigureSquelch(uint32_t f)
@@ -86,6 +113,31 @@ static void ConfigureSquelch(uint32_t f)
     BK4819_SetupSquelch(open_rssi, close_rssi, open_noise, close_noise, close_glitch, open_glitch);
 }
 
+static void UpdateSquelch(void)
+{
+    if (gSettings.squelch == 0) {
+        sSquelchOpen = true;
+        sSquelchSampleTicks = 0;
+        return;
+    }
+
+    if (++sSquelchSampleTicks < 2)
+        return;
+    sSquelchSampleTicks = 0;
+
+    // Levels 1-9 map to -107..-67 dBm. Sampled every 20 ms so speech is not clipped at
+    // the start; the squelch stays open for a short hang time to avoid chopped audio.
+    const int16_t open_threshold = -112 + 5 * gSettings.squelch;
+    const int16_t close_threshold = open_threshold - 4;
+    const int16_t rssi = BK4819_GetRSSI_dBm();
+    if (rssi >= open_threshold || (sSquelchOpen && rssi > close_threshold)) {
+        sSquelchOpen = true;
+        sSquelchHang = SQUELCH_HANG_SAMPLES;
+    } else if (sSquelchOpen && (sSquelchHang == 0 || --sSquelchHang == 0)) {
+        sSquelchOpen = false;
+    }
+}
+
 static void ConfigureModulation(void)
 {
     const bool am  = gSettings.modulation == MOD_AM;
@@ -103,7 +155,9 @@ void RADIO_Apply(void)
 {
     const uint32_t f = gSettings.frequency;
 
-    sSquelchOpen = false;
+    sSquelchOpen = gSettings.squelch == 0;
+    sSquelchSampleTicks = 0;
+    sSquelchHang = 0;
     SetAudio(false);
 
     BK4819_SetFilterBandwidth((BK4819_FilterBandwidth_t)gSettings.bandwidth, false);
@@ -134,7 +188,8 @@ void RADIO_Apply(void)
     BK4819_DisableVox();
     ConfigureModulation();
 
-    BK4819_WriteRegister(BK4819_REG_3F, BK4819_REG_3F_SQUELCH_FOUND | BK4819_REG_3F_SQUELCH_LOST);
+    BK4819_WriteRegister(BK4819_REG_3F, BK4819_REG_3F_DTMF_5TONE_FOUND);
+    BK4819_Enable5Tone();
 
     UpdateAudio();
 }
@@ -148,15 +203,20 @@ void RADIO_Init(void)
 void RADIO_Poll(void)
 {
     while (BK4819_ReadRegister(BK4819_REG_0C) & 1u) {
-        BK4819_WriteRegister(BK4819_REG_02, 0);
         const uint16_t status = BK4819_ReadRegister(BK4819_REG_02);
-        CONSOLE_OnRadioInterrupt(status);
+        BK4819_WriteRegister(BK4819_REG_02, 0);
 
-        if (status & BK4819_REG_02_SQUELCH_LOST)
-            sSquelchOpen = true;    // "lost" = squelch no longer closed
-        if (status & BK4819_REG_02_SQUELCH_FOUND)
-            sSquelchOpen = false;
+        if (status & BK4819_REG_02_DTMF_5TONE_FOUND) {
+            const uint8_t tone_code = BK4819_Get5ToneCode();
+            const bool decode_allowed = BK4819_GetRSSI_dBm() >= ZVEI_RSSI_FLOOR_DBM;
+            CONSOLE_OnRadioInterrupt(status, tone_code, decode_allowed);
+            if (decode_allowed)
+                ZVEI_ProcessDetectedToneIndex(tone_code);
+        } else {
+            CONSOLE_OnRadioInterrupt(status, 0xFF, false);
+        }
     }
+    UpdateSquelch();
     UpdateAudio();
 }
 
@@ -168,6 +228,8 @@ void RADIO_SetMonitor(bool on)
 
 bool RADIO_IsAudioOpen(void)  { return sAudioOpen; }
 bool RADIO_IsMonitoring(void) { return sMonitor; }
+
+bool RADIO_IsSquelchOpen(void) { return sSquelchOpen; }
 
 int16_t RADIO_GetRSSI_dBm(void)
 {

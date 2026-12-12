@@ -1,299 +1,65 @@
-# ZVEI 5-Ton Folge Einstellung - Anleitung
+# ZVEI 5-Ton-Folgen einstellen
 
-## 🎯 Wo und wie kann ich die 5-Ton Folge einstellen?
+Es können bis zu **16 Folgen** gespeichert werden. Jede Folge hat:
 
-Die **ZVEI 5-Ton Sequenzen** (Alarmcodes) können auf **mehreren Wegen** eingestellt werden:
+| Feld | Beschreibung |
+|------|--------------|
+| Name | bis zu 14 Zeichen (Großbuchstaben, Ziffern, Leerzeichen und gängige Satzzeichen; Kleinbuchstaben aus CHIRP werden zu Großbuchstaben), wird im Alarmfenster angezeigt |
+| Code | 5 Zeichen: Ziffern `0`–`9`, `R` (Wiederholton) |
+| Alarmtyp | 440 Hz, 880 Hz, Woop, Wail oder **None** (stumm, nur Blinken) |
+| Zeit | maximale Alarmdauer: 5, 10, 15, 30, 45 oder 60 s |
+| Aktiv | Folge ein-/ausschalten |
 
----
+## Einstellen am Gerät
 
-## 1️⃣ **Über das Admin-Menü am Radio (Empfohlen)**
+1. **MENU** lang drücken, PIN eingeben (Standard `1234`, falls aktiviert).
+2. **2 – Sequences** wählen. Mit **UP/DOWN** eine Zeile wählen, **MENU** öffnet den Editor.
+   Die Liste zeigt `NN*CODE NAME`, `*` bedeutet aktiv.
+3. Im Editor mit **UP/DOWN** das Feld wählen, mit **MENU** bearbeiten:
+   - **Name:** Multi-Tap über die Zifferntasten (z. B. `2` = A, B, C, 2), **UP/DOWN** bewegt den Cursor, `*` löscht, **MENU** speichert, **EXIT** verwirft.
+   - **Code:** fünf Zeichen eingeben, `*` steht für `R`, **DOWN** löscht das letzte Zeichen. Doppelte Ziffern gibst du einfach so ein (`30112`): Wie beim Sender erwartet die Firmware die zweite von zwei gleichen Ziffern als Wiederholungston R (gesendet wird `301R2`). Beispiel-WAV: `test\5-Ton-Folge_30112.wav`.
+   - **Alarm:** **UP/DOWN** wechselt den Typ und spielt ihn zur Probe ab, **MENU** spielt erneut ab.
+   - **Time:** **UP** länger, **DOWN** kürzer.
+   - **Active:** schaltet die Folge ein oder aus (nur mit vollständigem Code).
+4. Menüpunkt **5 – Alarm start** (mit **UP/DOWN** umschalten): *Squelch closed* = lauter Alarm, sobald die Rauschsperre mindestens 1 s geschlossen ist, also niemand auf dem Kanal spricht (Standard; nur mit Squelch-Stufe > 0, spätestens nach 60 s, damit der Alarm bei dauerbelegtem Kanal nicht ausbleibt). *After 7s quiet* = lauter Alarm nach 7 s ohne weitere Folge.
+5. **EXIT** geht jeweils eine Ebene zurück. Änderungen werden sofort im EEPROM gespeichert.
 
-Dies ist die benutzerfreundlichste Methode nach dem Flashen:
+## Verhalten bei einem Alarm
 
-### **Schritt 1: Admin-Menü öffnen**
-- Drücken Sie **lange auf MENU** (länger halten, nicht kurz drücken)
-- Geben Sie die **PIN: 1234** ein (Standard)
-- Drücken Sie **OK**
+- Das Alarmfenster listet die Namen aller erkannten Folgen zeilenweise auf (neueste unten). Hat eine Folge keinen Namen, wird ihr Code angezeigt.
+- Solange der Alarm läuft (maximal die eingestellte Dauer), blinkt der Bildschirm.
+- Typ **None** ist stumm, blinkt aber für die eingestellte Dauer.
+- Ein stummer Alarm unterbricht nie einen lauten. Folgt ein lauter Alarm auf einen stummen, spielt er sofort.
+- EXIT oder PTT beenden Ton und Blinken, das Alarmfenster bleibt. Geschlossen wird es nur mit EXIT (ein zweiter Druck, bzw. der erste, wenn der Alarm vollständig abgelaufen ist). Der BK4819 kann nicht gleichzeitig einen Ton ausgeben und empfangen. Deshalb startet ein lauter Alarm erst, wenn 7 Sekunden lang keine weitere passende 5-Ton-Folge erkannt wurde (jede neue Folge startet die 7 Sekunden neu, z. B. bei einem Sirenensignal zwischen zwei Folgen). Bildschirm und Blinken beginnen sofort, die eingestellte Alarmdauer zählt ab Tonbeginn. Stumme Alarme (None) sind davon nicht betroffen. Danach ist der Empfänger während des Tons taub.
+- Ab dem ersten Alarm wird der Funkkanal wiedergegeben (solange kein Alarmton läuft) und bleibt nach dem letzten Alarm noch 5 Minuten offen. Das ist standardmäßig aktiv (`enable_post_alarm_rx`).
+- Mit AUF/AB blätterst du durch die Alarmliste: aktuelle Alarme (neueste zuerst, nummeriert, z. B. „01. Code-1"), eine Trennlinie, darunter die letzten 16 geschlossenen Alarme. Eine weitere Trennlinie steht bei mehr als 15 Minuten Abstand zwischen zwei Alarmen. Kurzes Drücken der **MENU**-Taste im Startbildschirm öffnet diese Historie erneut (nur im RAM, nach dem Ausschalten leer). Wurden mehrere Folgen erkannt, spielt der Alarmtyp mit der höchsten Priorität (niedrig → hoch: None, 440 Hz, 880 Hz, Woop, Wail).
+- Menüpunkt **6 – UP/DN channel** (Standard: aus): Ist er eingeschaltet, wechseln **UP/DOWN** im Startbildschirm den Kanal.
 
-### **Schritt 2: Zu "Configure ZVEI Code 1" navigieren**
-- Verwenden Sie **UP/DOWN** Pfeile zum Navigieren
-- Wählen Sie **"Configure ZVEI Code 1"**
-- Drücken Sie **OK**
+## Standardwerte
 
-### **Schritt 3: 5 Töne nacheinander eingeben**
-Für jeden Ton (1-5) werden Sie aufgefordert, eine Frequenz einzugeben:
+Folge 1: Code `30108`, Name `ALARM`, Woop, 30 s, aktiv. Alle anderen Folgen sind leer.
+Beim Update von älteren Firmwareständen (Layout v1) werden Codes, Alarmtypen, Dauer, PIN und Modus automatisch übernommen.
 
-**Verfügbare ZVEI Frequenzen (Hz):**
-```
-1124 Hz    (Freq 1)
-1197 Hz    (Freq 2)
-1275 Hz    (Freq 3)
-1358 Hz    (Freq 4)
-1440 Hz    (Freq 5)
-1550 Hz    (Freq 6)
-1981 Hz    (Freq 7)
-```
+## Hinweis zur Erkennung
 
-**Beispiel-Code 1 (Standard Feuerwehr-Alarmierung):**
-- Ton 1: **1124 Hz**
-- Ton 2: **1197 Hz**
-- Ton 3: **1275 Hz**
-- Ton 4: **1358 Hz**
-- Ton 5: **1440 Hz**
+Die Symbole der BK4819 sind nach Frequenz sortiert (Index 0 = 1060 Hz … 10 = 2600 Hz). Die ungenutzten Slots 11–15 werden auf ca. 0 Hz geparkt. Mit den Chip-Standardwerten (Slot 12 ≈ 2411 Hz) konkurrierten sie mit Slot 9 und der Chip verwarf die Ziffer `0` (2400 Hz) komplett.
 
-**Beispiel-Code 2 (Alternative):**
-- Ton 1: **1124 Hz**
-- Ton 2: **1197 Hz**
-- Ton 3: **1275 Hz**
-- Ton 4: **1358 Hz**
-- Ton 5: **1550 Hz**
+Das Signal muss ausreichend moduliert sein (Hub). Bei schwachen Testsignalen, z. B. aus SDRangel, den Gain des NFM-Modulators erhöhen. Die Empfindlichkeit der Erkennung wird über die BK4819-Register REG_24 (`0x8C2E`) und REG_48 (`0xB3AF`) festgelegt. Mit `k5 --port COMx console` und `r 24` bzw. `r 48` lassen sich die aktuellen Werte auslesen.
 
-### **Schritt 4: Alarm-Typ wählen**
-Nach der Code-Eingabe wählen Sie den Alarm-Typ:
-- **Tone1:** 800 Hz einfacher Ton
-- **Tone2:** 1200 Hz einfacher Ton
-- **Siren:** Heulton (alterniert 800/1200 Hz)
-
-### **Schritt 5: Speichern**
-- Drücken Sie **OK/MENU** zum Speichern
-- Die Einstellung wird automatisch im EEPROM gespeichert
-
----
-
-## 2️⃣ **Im Quellcode (vor dem Flashen) - Für feste Codes**
-
-Wenn Sie die 5-Ton Folgen vor dem Kompilieren festlegen möchten:
-
-### **Datei:** `src/settings_pager.c` Zeile 16-48
-
-**Aktuell (Standard):**
-```c
-static void DefaultSettings(void)
-{
-	// ... andere Einstellungen ...
-
-	// Default ZVEI codes (not set) - LEER
-	memset(gSettingsPager.target_code, 0, sizeof(gSettingsPager.target_code));
-
-	// No codes enabled by default
-	gSettingsPager.code_enabled[0] = false;
-	gSettingsPager.code_enabled[1] = false;
-}
-```
-
-**Ändern zu (Beispiel: Code 1 für Feuerwehr aktivieren):**
-```c
-static void DefaultSettings(void)
-{
-	gSettingsPager.magic = SETTINGS_PAGER_MAGIC;
-	gSettingsPager.version = 1;
-	gSettingsPager.mode = PAGER_MODE_STANDARD;  // Standard mode (silent)
-
-	// ZVEI Code 1: 1124, 1197, 1275, 1358, 1440 Hz
-	gSettingsPager.target_code[0].tone1 = 1124;
-	gSettingsPager.target_code[0].tone2 = 1197;
-	gSettingsPager.target_code[0].tone3 = 1275;
-	gSettingsPager.target_code[0].tone4 = 1358;
-	gSettingsPager.target_code[0].tone5 = 1440;
-	gSettingsPager.code_enabled[0] = true;  // Aktivieren
-
-	// ZVEI Code 2: 1124, 1197, 1275, 1358, 1550 Hz (optional)
-	gSettingsPager.target_code[1].tone1 = 1124;
-	gSettingsPager.target_code[1].tone2 = 1197;
-	gSettingsPager.target_code[1].tone3 = 1275;
-	gSettingsPager.target_code[1].tone4 = 1358;
-	gSettingsPager.target_code[1].tone5 = 1550;
-	gSettingsPager.code_enabled[1] = true;  // Aktivieren
-
-	// Alarm-Konfiguration
-	gSettingsPager.alarm_config[0].type = 2;  // SIREN_WOOP
-	gSettingsPager.alarm_config[0].duration_ms = 30000;  // 30 Sekunden
-	gSettingsPager.alarm_config[0].post_alarm_rx_ms = 300000;  // 5 Minuten RX
-	gSettingsPager.alarm_config[0].enabled = true;
-
-	gSettingsPager.alarm_config[1].type = 3;  // SIREN_WAIL
-	gSettingsPager.alarm_config[1].duration_ms = 30000;
-	gSettingsPager.alarm_config[1].post_alarm_rx_ms = 300000;
-	gSettingsPager.alarm_config[1].enabled = true;
-
-	// Admin PIN (Standard: 1234)
-	gSettingsPager.admin_pin.pin[0] = 1;
-	gSettingsPager.admin_pin.pin[1] = 2;
-	gSettingsPager.admin_pin.pin[2] = 3;
-	gSettingsPager.admin_pin.pin[3] = 4;
-	gSettingsPager.admin_pin.enabled = true;
-
-	gSettingsPager.enable_post_alarm_rx = true;
-}
-```
-
-### **Dann neu kompilieren:**
-```bash
-python3 build.py
-# Neu flashen mit: uvflash write build/k5-minimal.bin
-```
-
----
-
-## 3️⃣ **Programmatisch ändern**
-
-Wenn Sie die Codes zur Laufzeit ändern möchten (im eigenen Code):
-
-```c
-#include "settings_pager.h"
-#include "zvei.h"
-
-// Codes ändern
-gSettingsPager.target_code[0].tone1 = 1124;
-gSettingsPager.target_code[0].tone2 = 1197;
-gSettingsPager.target_code[0].tone3 = 1275;
-gSettingsPager.target_code[0].tone4 = 1358;
-gSettingsPager.target_code[0].tone5 = 1440;
-gSettingsPager.code_enabled[0] = true;
-
-// Speichern
-SETTINGS_PAGER_Save();
-```
-
----
-
-## 📋 **Aktuelle Struktur der 5-Ton Codes**
-
-**Datei:** `src/zvei.h` Zeile 26-32
-
-```c
-typedef struct {
-	uint16_t tone1;  // frequency 1 (Hz)
-	uint16_t tone2;  // frequency 2 (Hz)
-	uint16_t tone3;  // frequency 3 (Hz)
-	uint16_t tone4;  // frequency 4 (Hz)
-	uint16_t tone5;  // frequency 5 (Hz)
-} ZVEI_Code_t;
-```
-
-**Im Settings gespeichert:**
-```c
-// 2 verschiedene ZVEI Codes möglich
-ZVEI_Code_t target_code[2];  // Code 1 und Code 2
-bool        code_enabled[2]; // jeweils aktiviert/deaktiviert
-```
-
----
-
-## 🎯 **Standard ZVEI Frequenzen (Deutschland)**
-
-Alle verfügbaren Töne sind in `src/zvei.h` definiert:
+## Testdateien erzeugen und prüfen
 
 ```
-1124 Hz  ← Häufig in Alarmierungen
-1197 Hz  ← Häufig in Alarmierungen
-1275 Hz  ← Häufig in Alarmierungen
-1358 Hz  ← Häufig in Alarmierungen
-1440 Hz  ← Häufig in Alarmierungen
-1550 Hz  ← Alternative
-1981 Hz  ← Selten
+python tools/zvei_wav_gen.py 30108 test/5-Ton-Folge_30108.wav --amplitude 0.083
+python tools/zvei_wav_check.py test/5-Ton-Folge_30108.wav
 ```
 
----
+Das erste Skript erzeugt eine WAV-Datei (70 ms je Ton, zweimal hintereinander) zum Abspielen über SDRangel, das zweite zeigt die enthaltenen Töne mit Frequenz und Pegel. `--amplitude 0.083` entspricht dem Pegel von `test/5-Ton-Folge_12345.wav`. Ein direkt aufeinanderfolgend wiederholter Wert muss als `R` geschrieben werden.
 
-## 🚒 **Typische Feuerwehr-Codes (Beispiele)**
+## Quelldateien
 
-### **Alarmierungscode 1 (Standard):**
-```
-1124 → 1197 → 1275 → 1358 → 1440 Hz
-```
-
-### **Alarmierungscode 2 (Alternative):**
-```
-1124 → 1197 → 1275 → 1358 → 1550 Hz
-```
-
-### **Alarmierungscode 3 (Variante):**
-```
-1124 → 1197 → 1275 → 1358 → 1981 Hz
-```
-
----
-
-## ⏱️ **Timing der 5-Ton Folge**
-
-Jeder Ton hat folgende Charakteristiken (definiert in `src/zvei.h`):
-
-```c
-#define ZVEI_TONE_DURATION_MIN_MS   80    // Min 80ms pro Ton
-#define ZVEI_TONE_DURATION_MAX_MS  150    // Max 150ms pro Ton
-#define ZVEI_PAUSE_DURATION_MAX_MS   50   // Pause ~20ms zwischen Tönen
-#define ZVEI_FREQ_TOLERANCE_PCT      2    // ±2% Frequenz-Toleranz
-```
-
-**Timing-Beispiel:**
-```
-Ton 1 (100ms) → Pause (20ms) → Ton 2 (100ms) → ... → Ton 5 (100ms)
-= ~600ms total für komplette Sequenz
-```
-
----
-
-## 📊 **Aktuelle Einstellungen nach dem Flashen**
-
-**Standard (Default):**
-- Modus: `PAGER_MODE_DISABLED` (deaktiviert)
-- Code 1: Leer (nicht gesetzt)
-- Code 2: Leer (nicht gesetzt)
-- Beide Codes: Deaktiviert
-- Admin PIN: `1234` (kann geändert werden)
-
-**Sie müssen also:**
-1. Admin-Menü öffnen (lange MENU)
-2. PIN eingeben (1234)
-3. Die Codes über die Menü einstellen ODER
-4. Den Code im Quellcode voreinstellen
-
----
-
-## 🔧 **Checkliste für die Einstellung**
-
-- [ ] Welche 5 Frequenzen brauche ich? (z.B. 1124, 1197, 1275, 1358, 1440)
-- [ ] Wie viele verschiedene Codes? (1 oder 2)
-- [ ] Welche Alarm-Art? (Tone1, Tone2, Siren)
-- [ ] Wenn voreinstellen: `src/settings_pager.c` Zeile 16-48 ändern
-- [ ] Wenn nach dem Flashen: Admin-Menü verwenden (lange MENU, PIN 1234)
-- [ ] Neu kompilieren: `python3 build.py`
-- [ ] Flashen: `uvflash write build/k5-minimal.bin`
-- [ ] Am Radio testen: 5-Ton Sequenz senden → Alarm sollte triggern
-
----
-
-## ❓ **FAQ**
-
-**F: Kann ich mehr als 2 Codes haben?**
-A: Derzeit werden max. 2 Codes unterstützt. Um mehr zu unterstützen, müsste die `SettingsPager_t` Struktur erweitert werden.
-
-**F: Werden die Codes gespeichert?**
-A: Ja! Sie werden im EEPROM gespeichert und bleiben nach dem Ausschalten erhalten.
-
-**F: Kann ich die Codes zur Laufzeit ändern?**
-A: Ja, über das Admin-Menü (lange MENU) oder programmatisch mit `SETTINGS_PAGER_Save()`.
-
-**F: Wie teste ich, ob die Codes richtig sind?**
-A: Senden Sie eine 5-Ton Sequenz mit der richtigen Frequenzfolge und Timing. Der Alarm sollte innerhalb 1 Sekunde triggern.
-
-**F: Was passiert bei falscher Frequenz?**
-A: Mit ±2% Toleranz sollte kleine Abweichungen OK sein. Große Abweichungen führen zu "No Match".
-
----
-
-## 🔗 **Wichtige Dateien**
-
-| Datei | Zweck |
-|-------|-------|
-| `src/zvei.h` | ZVEI Strukturen & Frequenzen |
-| `src/zvei.c` | ZVEI Detector Implementation (STUB) |
-| `src/settings_pager.h` | Pager Settings Struktur |
-| `src/settings_pager.c` | Pager Settings Standard (Zeile 16-48) |
-| `src/menu_pager.c` | Admin-Menü Code-Eingabe |
-| `src/app.c` | Haupt-App integriert Pager |
-
----
-
-**Benötigen Sie spezifische 5-Ton Codes voreinstellt? Lassen Sie mich wissen!** 🚒
+| Datei | Inhalt |
+|-------|--------|
+| `src/settings_pager.c/.h` | Speicherlayout, Zugriffsfunktionen, Migration |
+| `src/menu_pager.c` | Admin-Menü und Folgen-Editor |
+| `src/alarm.c` | Alarm-Engine (Töne, Dauer, Blinken) |
+| `src/app.c` | Erkennung, Alarmfenster |
