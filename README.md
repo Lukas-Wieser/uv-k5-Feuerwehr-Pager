@@ -55,8 +55,7 @@ uv-k5-Feuerwehr-Pager/
 ├── build.py                # Windows-compatible build script
 ├── Makefile                # Traditional build (may require GNU make)
 ├── firmware.ld             # ARM Cortex-M0 linker script
-├── FEUERWEHR_PAGER_STATUS.md   # Build status & feature checklist
-├── IMPLEMENTATION_GUIDE.md     # Algorithm details for ZVEI & audio
+├── ZVEI_5TON_EINSTELLUNG.md    # Configuring the 5-tone sequences
 └── README.md               # This file
 ```
 
@@ -365,10 +364,9 @@ This project is based on the minimal UV-K5 firmware, which extends the Dual Tach
 
 For issues or questions:
 
-1. Check FEUERWEHR_PAGER_STATUS.md for known issues
-2. See IMPLEMENTATION_GUIDE.md for algorithm details
-3. Review existing code comments for context
-4. Test on actual hardware with known ZVEI sequences
+1. See ZVEI_5TON_EINSTELLUNG.md and tools/chirp/README.md for configuration
+2. Review existing code comments for context
+3. Test on actual hardware with known ZVEI sequences
 
 ---
 
