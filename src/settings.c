@@ -11,7 +11,7 @@ static void Defaults(void)
 {
     memset(&gSettings, 0, sizeof(gSettings));
     gSettings.magic      = SETTINGS_MAGIC;
-    gSettings.frequency  = 14550000;  // 145.500 MHz
+    gSettings.frequency  = 44600625;  // 446.00625 MHz
     gSettings.modulation = MOD_FM;
     gSettings.bandwidth  = BK4819_FILTER_BW_NARROW;
     gSettings.step_index = RADIO_DEFAULT_STEP_INDEX;

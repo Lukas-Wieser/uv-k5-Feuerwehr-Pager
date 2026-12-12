@@ -24,7 +24,9 @@ SRCS := \
 	driver/system.c \
 	driver/systick.c \
 	driver/uart.c \
+	src/alarm.c \
 	src/app.c \
+	src/audio.c \
 	src/battery.c \
 	src/board.c \
 	src/console.c \
@@ -33,8 +35,11 @@ SRCS := \
 	src/icons.c \
 	src/input.c \
 	src/main.c \
+	src/menu_pager.c \
 	src/radio.c \
-	src/settings.c
+	src/settings.c \
+	src/settings_pager.c \
+	src/zvei.c
 
 ASRCS := startup/start.S
 

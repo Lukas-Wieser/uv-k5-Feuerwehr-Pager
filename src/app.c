@@ -18,6 +18,7 @@
 #include <string.h>
 
 #include "app.h"
+#include "alarm.h"
 #include "battery.h"
 #include "board.h"
 #include "console.h"
@@ -26,8 +27,11 @@
 #include "gfx.h"
 #include "icons.h"
 #include "input.h"
+#include "menu_pager.h"
 #include "radio.h"
 #include "settings.h"
+#include "settings_pager.h"
+#include "zvei.h"
 
 #define ENTRY_MAX           10    // "MMMM.KKKHH" -> 10 Hz resolution
 #define FRAC_DIGITS         5     // decimal digits of MHz in 10 Hz units
@@ -46,6 +50,9 @@ static int16_t  sRssi_dBm = -160;
 static const char *sMessage;
 static uint8_t  sMessageTicks;
 static bool     sDirty = true;
+
+// Pager mode state
+static bool sPagerMenuActive = false;
 
 static const char *const BW_NAMES[] = { "25k", "12.5k", "6.25k" };
 
@@ -202,8 +209,26 @@ static void HandleKey(KeyEvent_t ev)
 {
     const KEY_Code_t k = ev.key;
 
+    // If pager menu is active, let it handle the key
+    if (sPagerMenuActive) {
+        if (MENU_PAGER_HandleKey(k)) {
+            if (!MENU_PAGER_IsActive()) {
+                sPagerMenuActive = false;
+            }
+            sDirty = true;
+            return;
+        }
+    }
+
     if (k == KEY_PTT) {
-        if (ev.type == KEV_PRESS)   RADIO_SetMonitor(true);
+        if (ev.type == KEV_PRESS) {
+            // In pager mode, PTT acknowledges alarm
+            if (gSettingsPager.mode != PAGER_MODE_DISABLED && ALARM_GetState() != ALARM_STATE_IDLE) {
+                ALARM_Acknowledge();
+            } else {
+                RADIO_SetMonitor(true);
+            }
+        }
         if (ev.type == KEV_RELEASE) RADIO_SetMonitor(false);
         sDirty = true;
         return;
@@ -215,14 +240,21 @@ static void HandleKey(KeyEvent_t ev)
         return;
 
     if (k <= KEY_9) {
-        if (press)
+        if (press) {
             EntryAppend('0' + (k - KEY_0));
+        }
         return;
     }
 
     switch (k) {
     case KEY_MENU:
         if (!press) break;
+        // Long press to open pager menu (if pager mode enabled)
+        if (ev.type == KEV_LONG && gSettingsPager.mode != PAGER_MODE_DISABLED) {
+            sPagerMenuActive = true;
+            MENU_PAGER_Init();
+            break;
+        }
         if (sEntryLen) {
             CommitEntry();
         } else {
@@ -395,6 +427,29 @@ static void DrawRssi(void)
 
 static void Render(void)
 {
+    if (sPagerMenuActive) {
+        MENU_PAGER_Draw();
+        ST7565_Blit();
+        return;
+    }
+
+    // Show alarm status if pager mode is active and alarm active
+    if (gSettingsPager.mode != PAGER_MODE_DISABLED && ALARM_GetState() != ALARM_STATE_IDLE) {
+        GFX_Clear();
+        GFX_Text(0, 0, "*** ALARM ***");
+        char buf[16];
+        const char *alarm_names[] = {"T440", "T880", "WOOP", "WAIL"};
+        if (ALARM_GetCurrentType() < 4) {
+            strcpy(buf, alarm_names[ALARM_GetCurrentType()]);
+        } else {
+            strcpy(buf, "???");
+        }
+        GFX_Text(0, 1, buf);
+        GFX_Text(0, 2, "PTT to ACK");
+        ST7565_Blit();
+        return;
+    }
+
     GFX_Clear();
     DrawStatusLine();
     DrawFrequency();
@@ -422,6 +477,10 @@ void APP_Redraw(void)
 void APP_Init(void)
 {
     WakeBacklight();
+    SETTINGS_PAGER_Load();
+    ALARM_Init();
+    ZVEI_Init();
+    MENU_PAGER_Init();
     Render();
 }
 
@@ -436,6 +495,29 @@ void APP_Tick10ms(void)
 
     CONSOLE_Poll();
     RADIO_Poll();
+
+    // Pager mode: tick alarm and check for ZVEI codes
+    if (gSettingsPager.mode != PAGER_MODE_DISABLED) {
+        ALARM_Tick10ms();
+
+        // Check if 5-tone has been detected and matches one of our codes
+        if (ZVEI_GetState() == ZVEI_STATE_DETECTED) {
+            ZVEI_Code_t detected_code;
+            if (ZVEI_GetDetectedCode(&detected_code)) {
+                // Check against enabled codes
+                for (int i = 0; i < 2; i++) {
+                    if (gSettingsPager.code_enabled[i] && ZVEI_MatchesCode(&gSettingsPager.target_code[i])) {
+                        // Match found - trigger alarm
+                        if (gSettingsPager.alarm_config[i].enabled) {
+                            ALARM_Start((AlarmType_t)gSettingsPager.alarm_config[i].type);
+                        }
+                        break;
+                    }
+                }
+            }
+            ZVEI_Reset();
+        }
+    }
 
     if (++sRssiTicks >= RSSI_TICKS) {
         sRssiTicks = 0;
