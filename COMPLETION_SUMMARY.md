@@ -2,7 +2,7 @@
 
 ## 🎯 Original Request
 
-Transform a Quansheng UV-K5 radio firmware into a **Feuerwehr (German fire department) alarm pager system** that:
+Transform a Quansheng UV-K5 radio firmware into a **Feuerwehr (German/Austrian fire department) alarm pager system** that:
 - Detects ZVEI 5-tone sequences
 - Triggers configurable alarms
 - Provides admin configuration menu
