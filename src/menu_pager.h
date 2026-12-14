@@ -24,6 +24,7 @@ typedef enum {
 	MENU_PAGER_POWER_SAVE,     // receiver sleep between listening windows
 	MENU_PAGER_TX_PIN,         // new transmit PIN
 	MENU_PAGER_BACKLIGHT,      // display light on-time
+	MENU_PAGER_BATTERY,        // battery as volts or symbol
 } MenuPagerState_t;
 
 // Initialize pager menu system

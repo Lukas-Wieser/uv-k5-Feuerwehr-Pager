@@ -12,7 +12,11 @@
 
 static uint16_t sCal760;       // ADC reading that corresponds to 7.60 V
 static uint16_t sSamples[SAMPLES];
+static uint16_t sCurrent[SAMPLES];
 static uint8_t  sNext;
+
+// Charging current reading above which the stock firmware reports "charging with Type-C"
+#define CHARGING_CURRENT_RAW  500
 
 void BATTERY_Init(void)
 {
@@ -20,14 +24,17 @@ void BATTERY_Init(void)
     EEPROM_ReadBuffer(CAL_ADDR, cal, sizeof cal);
     sCal760 = (cal[3] >= 1000 && cal[3] < 5000) ? cal[3] : CAL_DEFAULT;
 
-    const uint16_t raw = BOARD_ReadBatteryRaw();
-    for (uint8_t i = 0; i < SAMPLES; i++)
+    uint16_t current = 0;
+    const uint16_t raw = BOARD_ReadBatteryRaw(&current);
+    for (uint8_t i = 0; i < SAMPLES; i++) {
         sSamples[i] = raw;
+        sCurrent[i] = current;
+    }
 }
 
 void BATTERY_Sample(void)
 {
-    sSamples[sNext] = BOARD_ReadBatteryRaw();
+    sSamples[sNext] = BOARD_ReadBatteryRaw(&sCurrent[sNext]);
     sNext = (sNext + 1) % SAMPLES;
 }
 
@@ -37,4 +44,12 @@ uint16_t BATTERY_Get10mV(void)
     for (uint8_t i = 0; i < SAMPLES; i++)
         sum += sSamples[i];
     return (uint16_t)((sum / SAMPLES) * 760u / sCal760);
+}
+
+bool BATTERY_IsCharging(void)
+{
+    uint32_t sum = 0;
+    for (uint8_t i = 0; i < SAMPLES; i++)
+        sum += sCurrent[i];
+    return sum / SAMPLES > CHARGING_CURRENT_RAW;
 }

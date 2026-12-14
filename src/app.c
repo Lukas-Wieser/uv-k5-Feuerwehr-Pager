@@ -584,16 +584,29 @@ static void DrawStatusLine(void)
                  : gSettingsPager.mode == PAGER_MODE_LISTENING ? "  LM" : "  PM");
     GFX_Text(0, 0, mode);
 
-    // right side: "7.84V SQ3", or "LOW BAT SQ3" when the battery is nearly empty
-    if (sLowBattery)
-        strcpy(buf, "LOW BAT");
-    else
+    // right side: "7.84V SQ3" or a battery symbol and "SQ3"; "LOW BAT" when nearly empty
+    const bool symbol = SETTINGS_PAGER_GetBatterySymbol() && !sLowBattery;
+    if (symbol)
+        strcpy(buf, "SQ");
+    else if (sLowBattery)
+        strcpy(buf, "LOW BAT SQ");
+    else {
         FormatVolts(BATTERY_Get10mV(), buf);
-    strcat(buf, " SQ");
+        strcat(buf, " SQ");
+    }
     const size_t n = strlen(buf);
     buf[n] = '0' + gSettings.squelch;
     buf[n + 1] = '\0';
     GFX_TextRight(LCD_WIDTH, 0, buf);
+    if (symbol) {
+        // 6.4 V (empty) .. 8.2 V (full) on the 2S pack, in 10 steps
+        const uint16_t v = BATTERY_Get10mV();
+        const uint8_t fill = v <= 640 ? 0 : (v >= 820 ? 10 : (uint8_t)((v - 640) / 18));
+        const uint8_t bx = (uint8_t)(LCD_WIDTH - GFX_TextWidth(buf) - 17);
+        GFX_Battery(bx, 0, fill);
+        if (BATTERY_IsCharging())
+            GFX_ChargeMark((uint8_t)(bx - 7), 0);
+    }
     GFX_HLine(0, LCD_WIDTH - 1, 9);
 }
 
@@ -896,8 +909,10 @@ void APP_Tick10ms(void)
         batteryTicks = 0;
         static uint16_t lastVolts;
         BATTERY_Sample();
-        if (BATTERY_Get10mV() != lastVolts) {
+        static bool lastCharging;
+        if (BATTERY_Get10mV() != lastVolts || BATTERY_IsCharging() != lastCharging) {
             lastVolts = BATTERY_Get10mV();
+            lastCharging = BATTERY_IsCharging();
             sDirty = true;
         }
     }

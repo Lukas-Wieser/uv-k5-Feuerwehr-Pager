@@ -173,11 +173,13 @@ static void AdcInit(void)
     ADC_SoftReset();
 }
 
-uint16_t BOARD_ReadBatteryRaw(void)
+uint16_t BOARD_ReadBatteryRaw(uint16_t *current)
 {
     ADC_Start();
     while (!ADC_CheckEndOfConversion(ADC_CH9)) {}
-    (void)ADC_GetValue(ADC_CH9);   // battery current, unused
+    const uint16_t c = ADC_GetValue(ADC_CH9);   // charging current
+    if (current)
+        *current = c;
     return ADC_GetValue(ADC_CH4);
 }
 

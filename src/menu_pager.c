@@ -23,7 +23,7 @@
 
 #define ALARM_PREVIEW_MS      3000
 #define LIST_ROWS             6
-#define MAIN_ITEM_COUNT       9
+#define MAIN_ITEM_COUNT       10
 #define MAIN_ROWS             7   // pages 1-7, page 0 holds the title
 #define EDIT_FIELD_COUNT      5
 #define FIELD_NAME            0
@@ -410,6 +410,9 @@ static void OpenMainItem(uint8_t item)
 	case 8:
 		sMenuContext.state = MENU_PAGER_BACKLIGHT;
 		break;
+	case 9:
+		sMenuContext.state = MENU_PAGER_BATTERY;
+		break;
 	default:
 		break;
 	}
@@ -452,8 +455,8 @@ bool MENU_PAGER_HandleKey(char key)
 			break;
 
 		case MENU_PAGER_MAIN:
-			if (key >= '1' && key <= '0' + MAIN_ITEM_COUNT) {   // item by number
-				sMenuContext.main_sel = (uint8_t)(key - '1');
+			if (key >= '0' && key <= '9') {   // item by number, 0 = item 10
+				sMenuContext.main_sel = (uint8_t)(key == '0' ? 9 : key - '1');
 				OpenMainItem(sMenuContext.main_sel);
 				return true;
 			} else if (key == '+') {                           // UP
@@ -604,6 +607,21 @@ bool MENU_PAGER_HandleKey(char key)
 				SETTINGS_PAGER_SetBacklightTime(key == '+'
 					? (uint8_t)((current + 1) % BACKLIGHT_TIME_COUNT)
 					: (uint8_t)((current + BACKLIGHT_TIME_COUNT - 1) % BACKLIGHT_TIME_COUNT));
+				SETTINGS_PAGER_Save();
+				return true;
+			}
+			break;
+
+		case MENU_PAGER_BATTERY:
+			if (key == '\x1B') {
+				sMenuContext.state = MENU_PAGER_MAIN;
+				return true;
+			}
+			if (key == '+' || key == '-' || key == '0' || key == '1') {
+				if (key == '+' || key == '-')
+					SETTINGS_PAGER_SetBatterySymbol(!SETTINGS_PAGER_GetBatterySymbol());
+				else
+					SETTINGS_PAGER_SetBatterySymbol(key == '1');
 				SETTINGS_PAGER_Save();
 				return true;
 			}
@@ -794,7 +812,7 @@ void MENU_PAGER_Draw(void)
 			const char *items[MAIN_ITEM_COUNT] = {
 				"1-Mode", "2-Sequences", "3-Channel",
 				gSettingsPager.admin_pin.enabled ? "4-PIN (ON)" : "4-PIN (OFF)",
-				"5-Alarm start", "6-UP/DN channel", "7-RX power save", "8-TX PIN", "9-Display light",
+				"5-Alarm start", "6-UP/DN channel", "7-RX power save", "8-TX PIN", "9-Display light", "0-Battery",
 			};
 
 			if (sMenuContext.main_sel < sMenuContext.main_top) {
@@ -891,6 +909,15 @@ void MENU_PAGER_Draw(void)
 			GFX_Text(0, 7, "EXIT=Back");
 			break;
 		}
+
+		case MENU_PAGER_BATTERY:
+			GFX_Text(0, 0, "BATTERY DISPLAY");
+			GFX_Text(0, 1, "Volt");
+			GFX_Text(0, 2, "Symbol");
+			GFX_Text(112, SETTINGS_PAGER_GetBatterySymbol() ? 2 : 1, "*");
+			GFX_Text(0, 4, "UP/DN=Change");
+			GFX_Text(0, 7, "EXIT=Back");
+			break;
 
 		case MENU_PAGER_SEQ_LIST:
 			DrawSequenceList();
