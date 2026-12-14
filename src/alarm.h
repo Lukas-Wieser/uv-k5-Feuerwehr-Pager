@@ -79,6 +79,11 @@ void ALARM_Init(void);
 // post_alarm_rx_ms == 0 keeps the channel audio closed after alarms.
 void ALARM_Trigger(uint8_t id, AlarmType_t type, uint16_t duration_ms, uint32_t post_alarm_rx_ms);
 
+// Any decoded 5-tone symbol, also of a sequence that matches no alarm: while an alarm is
+// waiting to start its sound (or the sound is paused for a listening window), more
+// sequences are on their way, so keep listening instead of starting the sound.
+void ALARM_NotifyToneActivity(void);
+
 // Play the sound of an alarm type without triggering an alarm (settings menu).
 // Ignored while an alarm is running or for ALARM_TYPE_NONE. Stop with ALARM_StopPreview().
 void ALARM_Preview(AlarmType_t alarm_type, uint16_t duration_ms);

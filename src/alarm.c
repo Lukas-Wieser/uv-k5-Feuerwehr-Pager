@@ -325,6 +325,18 @@ void ALARM_Trigger(uint8_t id, AlarmType_t type, uint16_t duration_ms, uint32_t 
 	}
 }
 
+void ALARM_NotifyToneActivity(void)
+{
+	if (sHoldoffTicks == 0 && !sListening) {
+		return;   // nothing waits, and a playing sound cannot listen anyway
+	}
+	const uint16_t holdoff = (sWaitForSquelch ? ALARM_SQUELCH_MAX_WAIT_MS : ALARM_SOUND_HOLDOFF_MS) / 10;
+	if (sHoldoffTicks < holdoff) {
+		sHoldoffTicks = holdoff;
+	}
+	sQuietTicks = 0;
+}
+
 void ALARM_Preview(AlarmType_t alarm_type, uint16_t duration_ms)
 {
 	if (alarm_type >= ALARM_TYPE_COUNT || !IsAudible(alarm_type) || ALARM_IsRunning()) {

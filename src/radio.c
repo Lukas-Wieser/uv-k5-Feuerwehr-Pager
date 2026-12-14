@@ -283,8 +283,10 @@ void RADIO_Poll(void)
             const bool decode_allowed = BK4819_GetRSSI_dBm() >= ZVEI_RSSI_FLOOR_DBM;
             CONSOLE_OnRadioInterrupt(status, tone_code, decode_allowed);
             // The detector's clock only runs in pager mode (ZVEI_Tick10ms)
-            if (decode_allowed && gSettingsPager.mode != PAGER_MODE_DISABLED)
+            if (decode_allowed && gSettingsPager.mode != PAGER_MODE_DISABLED) {
                 ZVEI_ProcessDetectedToneIndex(tone_code);
+                ALARM_NotifyToneActivity();
+            }
         } else {
             CONSOLE_OnRadioInterrupt(status, 0xFF, false);
         }
