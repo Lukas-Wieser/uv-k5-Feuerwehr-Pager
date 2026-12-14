@@ -781,6 +781,12 @@ void BK4819_ExitSubAu(void)
     BK4819_WriteRegister(BK4819_REG_51, 0x0000);
 }
 
+void BK4819_SetCTCSSFrequency(uint32_t frequency_x10)
+{
+    BK4819_WriteRegister(BK4819_REG_51, 0x904A);   // CTCSS on, transmit level as the original firmware
+    BK4819_WriteRegister(BK4819_REG_07, BK4819_REG_07_MODE_CTC1 | ((frequency_x10 * 2065u) / 1000u));
+}
+
 void BK4819_Sleep(void)
 {
     BK4819_WriteRegister(BK4819_REG_30, 0);

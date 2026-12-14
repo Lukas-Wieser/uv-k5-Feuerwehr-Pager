@@ -90,6 +90,7 @@ void     BK4819_SetupPowerAmplifier(uint8_t bias, uint32_t frequency);   // bias
 void     BK4819_SetMicGain(uint8_t tuning);   // 0..31
 void     BK4819_EnterTxMute(void);
 void     BK4819_ExitSubAu(void);         // no CTCSS/DCS
+void     BK4819_SetCTCSSFrequency(uint32_t frequency_x10);   // transmit CTCSS, 0.1 Hz units
 
 void     BK4819_Sleep(void);
 void     BK4819_Idle(void);

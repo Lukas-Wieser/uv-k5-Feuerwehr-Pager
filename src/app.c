@@ -527,11 +527,18 @@ static void HandleKey(KeyEvent_t ev)
                 return;
             }
             if (sTxMode) {
-                switch (RADIO_TxStart()) {
-                case RADIO_TX_OK:                break;
-                case RADIO_TX_BAD_FREQUENCY:     ShowNotice("NO TX ON THIS QRG"); break;
-                case RADIO_TX_NO_CALIBRATION:    ShowNotice("NO TX CALIBRATION"); break;
-                default:                         ShowNotice("TX BLOCKED"); break;
+                RadioChannel_t channel;
+                if (gSettings.channel_number == 0
+                    || !CHANNEL_Read(gSettings.channel_number - 1, &channel)) {
+                    ShowNotice("NO CHANNEL");
+                } else {
+                    switch (RADIO_TxStart(&channel)) {
+                    case RADIO_TX_OK:             break;
+                    case RADIO_TX_BAD_FREQUENCY:  ShowNotice("NO TX ON THIS QRG"); break;
+                    case RADIO_TX_NO_CALIBRATION: ShowNotice("NO TX CALIBRATION"); break;
+                    case RADIO_TX_UNSUPPORTED:    ShowNotice("TX NOT SUPPORTED"); break;
+                    default:                      ShowNotice("TX BLOCKED"); break;
+                    }
                 }
             } else {
                 RADIO_SetMonitor(true);

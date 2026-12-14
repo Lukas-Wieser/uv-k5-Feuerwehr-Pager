@@ -8,12 +8,19 @@
 #define CHANNEL_NAME_LENGTH 16
 
 #define CHANNEL_MODE_TEXT_LENGTH 9   // "FM 12.5k" plus terminator
+#define CHANNEL_CTCSS_COUNT 50
 
 typedef struct {
 	uint32_t frequency;
 	uint8_t modulation;   // Modulation_t
 	uint8_t bandwidth;    // BK4819_FilterBandwidth_t
 	char name[CHANNEL_NAME_LENGTH + 1];
+
+	// Transmit settings of the CHIRP memory
+	uint32_t tx_frequency;   // receive frequency plus/minus the offset; 0 = no transmission
+	uint8_t  tx_power;       // 0 low, 1 mid, 2 high
+	uint8_t  tx_ctcss;       // 0 = no tone, otherwise index + 1 in the CTCSS table
+	bool     tx_unsupported; // DCS tone or reversed frequencies: cannot be transmitted
 } RadioChannel_t;
 
 bool CHANNEL_Read(uint8_t index, RadioChannel_t *channel);

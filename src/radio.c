@@ -8,6 +8,7 @@
 #include "alarm.h"
 #include "board.h"
 #include "audio.h"
+#include "channel.h"
 #include "console.h"
 #include "driver/bk4819.h"
 #include "driver/eeprom.h"
@@ -330,18 +331,24 @@ void RADIO_Poll(void)
 
 // ---- Transmit ------------------------------------------------------------------------
 //
-// Simplex on the tuned frequency, FM, lowest power level. The radio's calibration (EEPROM
-// 0x1ED0: 16 bytes per band, three bytes per power level for the lower, middle and upper
-// end of the band) sets the PA bias; without calibration there is no transmission.
-// Allowed: 136-174 MHz and 400-470 MHz, the TX ranges of the original firmware.
+// FM with the transmit settings of the CHIRP memory: frequency plus/minus offset, CTCSS tone,
+// power level low/mid/high. The radio's calibration (EEPROM 0x1ED0: 16 bytes per band, three
+// bytes per power level for the lower, middle and upper end of the band) sets the PA bias;
+// without calibration there is no transmission. DCS, reversed frequencies and AM are not
+// transmitted. Allowed: 136-174 MHz and 400-470 MHz, the TX ranges of the original firmware.
 
 bool RADIO_IsTxFrequency(uint32_t f)
 {
     return (f >= 13600000u && f <= 17399990u) || (f >= 40000000u && f <= 46999990u);
 }
 
+// CTCSS tones in 0.1 Hz, in the order of the CHIRP memory (code 0 = 67.0 Hz)
+static const uint16_t sCtcssX10[CHANNEL_CTCSS_COUNT] = {
+670, 693, 719, 744, 770, 797, 825, 854, 885, 915, 948, 974, 1000, 1035, 1072, 1109, 1148, 1188, 1230, 1273, 1318, 1365, 1413, 1462, 1514, 1567, 1598, 1622, 1655, 1679, 1713, 1738, 1773, 1799, 1835, 1862, 1899, 1928, 1966, 1995, 2035, 2065, 2107, 2181, 2257, 2291, 2336, 2418, 2503, 2541,
+};
+
 // Linear interpolation of the three calibration points of the band, 0 = not calibrated
-static uint8_t TxBias(uint32_t f)
+static uint8_t TxBias(uint32_t f, uint8_t level)
 {
     const bool vhf = f < 40000000u;
     const uint32_t lower  = vhf ? 13600000u : 40000000u;
@@ -349,7 +356,7 @@ static uint8_t TxBias(uint32_t f)
     const uint32_t upper  = vhf ? 17399990u : 46999990u;
     uint8_t cal[3];
 
-    EEPROM_ReadBuffer(TX_CAL_BASE + (vhf ? 2 : 5) * 0x10, cal, sizeof(cal));   // power level low
+    EEPROM_ReadBuffer(TX_CAL_BASE + (vhf ? 2 : 5) * 0x10 + level * 3, cal, sizeof(cal));
     if ((cal[0] == 0 && cal[1] == 0 && cal[2] == 0)
         || (cal[0] == 0xFF && cal[1] == 0xFF && cal[2] == 0xFF)) {
         return 0;
@@ -384,19 +391,22 @@ static void TxEnd(void)
     RADIO_Apply();   // complete receiver set-up again
 }
 
-RadioTxResult_t RADIO_TxStart(void)
+RadioTxResult_t RADIO_TxStart(const RadioChannel_t *channel)
 {
-    const uint32_t f = gSettings.frequency;
+    const uint32_t f = channel->tx_frequency;
 
     if (sTx)
         return RADIO_TX_OK;
     if (sTxBlocked)
         return RADIO_TX_BLOCKED;
-    if (!RADIO_IsTxFrequency(f))
+    if (channel->tx_unsupported || channel->modulation != MOD_FM
+        || channel->frequency != gSettings.frequency)
+        return RADIO_TX_UNSUPPORTED;
+    if (f == 0 || !RADIO_IsTxFrequency(f))
         return RADIO_TX_BAD_FREQUENCY;
     if (AUDIO_IsPlaying() || ALARM_IsRunning())
         return RADIO_TX_BLOCKED;
-    const uint8_t bias = TxBias(f);
+    const uint8_t bias = TxBias(f, channel->tx_power);
     if (bias == 0)
         return RADIO_TX_NO_CALIBRATION;
 
@@ -418,7 +428,10 @@ RadioTxResult_t RADIO_TxStart(void)
     SYSTEM_DelayMs(5);
     BK4819_SetupPowerAmplifier(bias, f);
     SYSTEM_DelayMs(10);
-    BK4819_ExitSubAu();
+    if (channel->tx_ctcss)
+        BK4819_SetCTCSSFrequency(sCtcssX10[channel->tx_ctcss - 1]);
+    else
+        BK4819_ExitSubAu();
     BK4819_SetMicGain(mic);
     BK4819_ToggleGpioOut(BK4819_GPIO5_PIN1_RED, true);
 
