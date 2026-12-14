@@ -810,9 +810,10 @@ void MENU_PAGER_Draw(void)
 
 		case MENU_PAGER_MAIN: {
 			const char *items[MAIN_ITEM_COUNT] = {
-				"1-Mode", "2-Sequences", "3-Channel",
-				gSettingsPager.admin_pin.enabled ? "4-PIN (ON)" : "4-PIN (OFF)",
-				"5-Alarm start", "6-UP/DN channel", "7-RX power save", "8-TX PIN", "9-Display light", "0-Battery",
+				" 1-Mode", " 2-Sequences", " 3-Channel",
+				gSettingsPager.admin_pin.enabled ? " 4-PIN (ON)" : " 4-PIN (OFF)",
+				" 5-Alarm start", " 6-UP/DN channel", " 7-RX power save", " 8-TX PIN",
+				" 9-Display light", "10-Battery",   // key 0 opens item 10
 			};
 
 			if (sMenuContext.main_sel < sMenuContext.main_top) {

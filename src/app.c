@@ -602,7 +602,7 @@ static void DrawStatusLine(void)
         // 6.4 V (empty) .. 8.2 V (full) on the 2S pack, in 10 steps
         const uint16_t v = BATTERY_Get10mV();
         const uint8_t fill = v <= 640 ? 0 : (v >= 820 ? 10 : (uint8_t)((v - 640) / 18));
-        const uint8_t bx = (uint8_t)(LCD_WIDTH - GFX_TextWidth(buf) - 17);
+        const uint8_t bx = (uint8_t)(LCD_WIDTH - GFX_TextWidth(buf) - 27);   // 13 px symbol, two blanks (14 px)
         GFX_Battery(bx, 0, fill);
         if (BATTERY_IsCharging())
             GFX_ChargeMark((uint8_t)(bx - 7), 0);
