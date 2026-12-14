@@ -9,6 +9,7 @@
 #include "alarm.h"
 #include "audio.h"
 #include "battery.h"
+#include "fm.h"
 #include "board.h"
 #include "channel.h"
 #include "console.h"
@@ -401,6 +402,7 @@ static void HandleKey(KeyEvent_t ev)
         sStarLong = false;
         sStarWindowTicks = 0;
         sMenuShortArmed = false;
+        FM_ClearArmed();
         ShowNotice(sLocked ? "KEYS LOCKED" : "KEYS UNLOCKED");
         return;
     }
@@ -415,6 +417,21 @@ static void HandleKey(KeyEvent_t ev)
     if (sTxPinEntry) {
         if (ev.type == KEV_PRESS)
             HandleTxPinKey(k);
+        return;
+    }
+
+    // FM radio: it takes the keys while it is open (not inside the pager menu)
+    if (FM_IsActive() && !sPagerMenuActive && FM_HandleKey(ev)) {
+        sDirty = true;
+        return;
+    }
+
+    // "0" on the home screen opens the FM radio
+    if (!sPagerMenuActive && !FM_IsActive() && k == KEY_0 && ev.type == KEV_PRESS
+        && !RADIO_IsTransmitting() && !ALARM_IsRunning()
+        && !(gSettingsPager.mode != PAGER_MODE_DISABLED && ALARM_IsScreenVisible())) {
+        FM_Start();
+        sDirty = true;
         return;
     }
 
@@ -805,6 +822,12 @@ static void Render(void)
         return;
     }
 
+    if (FM_IsActive()) {
+        FM_Draw();
+        Blit();
+        return;
+    }
+
     // Show alarm status if pager mode is active and alarm active
     if (gSettingsPager.mode != PAGER_MODE_DISABLED && ALARM_IsScreenVisible()) {
         DrawAlarmScreen();
@@ -831,6 +854,7 @@ void APP_Init(void)
 {
     WakeBacklight();
     SETTINGS_PAGER_Load();
+    FM_Init();
     ALARM_Init();
     ZVEI_Init();
     MENU_PAGER_Init();
@@ -858,9 +882,17 @@ void APP_Tick10ms(void)
     if (sNoticeTicks > 0 && --sNoticeTicks == 0)
         sDirty = true;
 
+    FM_Tick10ms();
+    if (FM_IsActive()) {
+        static uint8_t fmRedrawTicks;
+        if (++fmRedrawTicks >= 10) {   // frequency during the seek, signal bar
+            fmRedrawTicks = 0;
+            sDirty = true;
+        }
+    }
     CONSOLE_Poll();
     // The receiver may only nap while nobody looks at or operates the device
-    RADIO_SetPowerSaveAllowed(!DisplayLit() && !sPagerMenuActive);
+    RADIO_SetPowerSaveAllowed(!DisplayLit() && !sPagerMenuActive && !FM_IsActive());
     RADIO_Poll();
     AUDIO_Tick10ms();   // also drives menu previews when the pager is disabled
 

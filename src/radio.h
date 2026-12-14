@@ -22,6 +22,11 @@ void RADIO_Poll(void);      // call every 10 ms: updates RSSI squelch and servic
 void RADIO_SetMonitor(bool on);   // force audio open regardless of squelch
 bool RADIO_IsAudioOpen(void);
 bool RADIO_IsSquelchOpen(void);   // RSSI squelch state; always true when the squelch level is 0
+// FM broadcast radio (fm.c): the pager channel stays silent while it plays; the amplifier
+// belongs to the radio as long as RADIO_SetFmAmp(true)
+void RADIO_SetFm(bool active);
+void RADIO_SetFmAmp(bool on);
+bool RADIO_IsFm(void);
 void RADIO_RestoreAudio(void);   // re-apply AF path and amplifier after a tone ended
 bool RADIO_IsMonitoring(void);
 

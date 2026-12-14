@@ -121,6 +121,9 @@ bool RADIO_IsSleeping(void)
     return sPsSleeping;
 }
 
+static bool sFm;      // FM broadcast radio plays (fm.c)
+static bool sFmAmp;   // ... and wants the speaker amplifier
+
 static void ApplyAudio(bool open)
 {
     if (open) {
@@ -132,7 +135,7 @@ static void ApplyAudio(bool open)
         BK4819_SetAF(af[gSettings.modulation]);
         BOARD_SetAudioAmp(true);
     } else {
-        BOARD_SetAudioAmp(false);
+        BOARD_SetAudioAmp(sFmAmp);   // the FM radio may still use the speaker
         BK4819_SetAF(BK4819_AF_MUTE);
     }
     BK4819_ToggleGpioOut(BK4819_GPIO6_PIN2_GREEN, open);
@@ -146,6 +149,28 @@ static void SetAudio(bool open)
     ApplyAudio(open);
 }
 
+void RADIO_SetFm(bool active)
+{
+    sFm = active;
+    if (active)
+        SetAudio(false);   // the pager channel stays silent while the radio plays
+    sFmAmp = false;
+    if (!AUDIO_IsPlaying())
+        ApplyAudio(sAudioOpen);
+}
+
+void RADIO_SetFmAmp(bool on)
+{
+    sFmAmp = on && sFm;
+    if (!AUDIO_IsPlaying())
+        ApplyAudio(sAudioOpen);
+}
+
+bool RADIO_IsFm(void)
+{
+    return sFm;
+}
+
 void RADIO_RestoreAudio(void)
 {
     ApplyAudio(sAudioOpen);
@@ -156,7 +181,10 @@ static void UpdateAudio(void)
     // A playing alarm tone owns the speaker path until it stops
     if (AUDIO_IsPlaying())
         return;
-
+    if (sFm) {
+        SetAudio(false);
+        return;
+    }
 
     const bool squelch_open = gSettings.squelch == 0 || sSquelchOpen;
     const bool pager_rx_enabled = gSettingsPager.mode != PAGER_MODE_STANDARD
@@ -397,7 +425,7 @@ RadioTxResult_t RADIO_TxStart(const RadioChannel_t *channel)
 
     if (sTx)
         return RADIO_TX_OK;
-    if (sTxBlocked)
+    if (sTxBlocked || sFm)
         return RADIO_TX_BLOCKED;
     if (channel->tx_unsupported || channel->modulation != MOD_FM
         || channel->frequency != gSettings.frequency)
