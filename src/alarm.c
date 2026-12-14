@@ -189,10 +189,10 @@ static void StartSound(AlarmType_t alarm_type, uint16_t duration_ms)
 	// duration 0 loops until AUDIO_Stop()
 	switch (alarm_type) {
 		case ALARM_TYPE_TONE_440:
-			AUDIO_PlayTone(440, duration_ms);
+			AUDIO_PlayBeepTone(440, duration_ms);
 			break;
 		case ALARM_TYPE_TONE_880:
-			AUDIO_PlayTone(880, duration_ms);
+			AUDIO_PlayBeepTone(880, duration_ms);
 			break;
 		case ALARM_TYPE_SIREN_WOOP:
 			AUDIO_PlaySiren(0, duration_ms);  // woop pattern

@@ -252,7 +252,7 @@ uint32_t elapsed = SysTick_GetTicks() - start;
    - **2 - Sequences:** List of 16 sequences (`NN*CODE NAME`, `*` = active). UP/DOWN moves, MENU opens the editor with the fields:
      - **Name:** up to 14 characters (stored upper case: A-Z, 0-9, space and common punctuation), multi-tap entry (digit keys), UP/DOWN moves the cursor, `*` deletes, MENU saves, EXIT discards
      - **Code:** five characters 0–9 or `*` = R (repeat); DOWN = backspace. Repeated digits can be entered as such (`10112`): like the sender, the firmware expects the second of two equal digits as the R tone (`101R2`)
-     - **Alarm:** UP/DOWN switches the type (440 Hz, 880 Hz, Woop, Wail, None) and plays a preview; MENU replays it
+     - **Alarm:** UP/DOWN switches the type (440 Hz and 880 Hz as beeps, 0.5 s on / 0.5 s off; Woop, Wail, None) and plays a preview; MENU replays it
      - **Time:** maximum alarm duration 5/10/15/30/45/60 s with UP/DOWN (EXIT always stops the alarm earlier)
      - **Active:** switches the sequence on/off (needs a complete code)
    - **3 - Channel:** Browse programmed channels with UP/DOWN (frequency, modulation and bandwidth are shown); press MENU to select

@@ -6,7 +6,7 @@ Es können bis zu **16 Folgen** gespeichert werden. Jede Folge hat:
 |------|--------------|
 | Name | bis zu 14 Zeichen (Großbuchstaben, Ziffern, Leerzeichen und gängige Satzzeichen; Kleinbuchstaben aus CHIRP werden zu Großbuchstaben), wird im Alarmfenster angezeigt |
 | Code | 5 Zeichen: Ziffern `0`–`9`, `R` (Wiederholton) |
-| Alarmtyp | 440 Hz, 880 Hz, Woop, Wail oder **None** (stumm, nur Blinken) |
+| Alarmtyp | 440 Hz oder 880 Hz (Piepton, 0,5 s an, 0,5 s aus), Woop, Wail oder **None** (stumm, nur Blinken) |
 | Zeit | maximale Alarmdauer: 5, 10, 15, 30, 45 oder 60 s |
 | Aktiv | Folge ein-/ausschalten |
 
