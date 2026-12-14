@@ -56,7 +56,19 @@ typedef struct {
 	uint8_t         alarm_start;          // AlarmStart_t, appended last so the CHIRP layout stays valid
 	uint8_t         channel_switch;       // 1 = UP/DOWN on the home screen change the channel
 	uint8_t         rx_power_save;        // 1 = receiver sleeps between listening windows (radio.c)
+	uint8_t         backlight_time;       // 1..6 = BACKLIGHT_TIME_* index + 1, anything else = default (10 s)
 } SettingsPager_t;
+
+// Display light on-time after a key press: 5, 10, 20, 30, 60 s or always on
+#define BACKLIGHT_TIME_COUNT    6
+#define BACKLIGHT_TIME_DEFAULT  1     // index of 10 s
+#define BACKLIGHT_TIME_ALWAYS   5
+
+// Index 0..BACKLIGHT_TIME_COUNT-1, the default for an unset or invalid value
+uint8_t SETTINGS_PAGER_GetBacklightTime(void);
+void    SETTINGS_PAGER_SetBacklightTime(uint8_t index);
+// Seconds for an index, 0 for always on
+uint16_t SETTINGS_PAGER_BacklightSeconds(uint8_t index);
 
 _Static_assert(sizeof(PagerSequence_t) == 14, "PagerSequence_t must be 14 bytes");
 _Static_assert(sizeof(SettingsPager_t) <= SETTINGS_PAGER_EEPROM_SIZE,

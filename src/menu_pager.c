@@ -23,7 +23,7 @@
 
 #define ALARM_PREVIEW_MS      3000
 #define LIST_ROWS             6
-#define MAIN_ITEM_COUNT       8
+#define MAIN_ITEM_COUNT       9
 #define MAIN_ROWS             7   // pages 1-7, page 0 holds the title
 #define EDIT_FIELD_COUNT      5
 #define FIELD_NAME            0
@@ -407,6 +407,9 @@ static void OpenMainItem(uint8_t item)
 		sMenuContext.pin_index = 0;
 		sMenuContext.state = MENU_PAGER_TX_PIN;
 		break;
+	case 8:
+		sMenuContext.state = MENU_PAGER_BACKLIGHT;
+		break;
 	default:
 		break;
 	}
@@ -586,6 +589,21 @@ bool MENU_PAGER_HandleKey(char key)
 				} else {
 					gSettingsPager.rx_power_save = key == '1' ? 1 : 0;
 				}
+				SETTINGS_PAGER_Save();
+				return true;
+			}
+			break;
+
+		case MENU_PAGER_BACKLIGHT:
+			if (key == '\x1B') {
+				sMenuContext.state = MENU_PAGER_MAIN;
+				return true;
+			}
+			if (key == '+' || key == '-') {
+				const uint8_t current = SETTINGS_PAGER_GetBacklightTime();
+				SETTINGS_PAGER_SetBacklightTime(key == '+'
+					? (uint8_t)((current + 1) % BACKLIGHT_TIME_COUNT)
+					: (uint8_t)((current + BACKLIGHT_TIME_COUNT - 1) % BACKLIGHT_TIME_COUNT));
 				SETTINGS_PAGER_Save();
 				return true;
 			}
@@ -776,7 +794,7 @@ void MENU_PAGER_Draw(void)
 			const char *items[MAIN_ITEM_COUNT] = {
 				"1-Mode", "2-Sequences", "3-Channel",
 				gSettingsPager.admin_pin.enabled ? "4-PIN (ON)" : "4-PIN (OFF)",
-				"5-Alarm start", "6-UP/DN channel", "7-RX power save", "8-TX PIN",
+				"5-Alarm start", "6-UP/DN channel", "7-RX power save", "8-TX PIN", "9-Display light",
 			};
 
 			if (sMenuContext.main_sel < sMenuContext.main_top) {
@@ -860,6 +878,19 @@ void MENU_PAGER_Draw(void)
 			GFX_Text(0, 6, "radio naps, wakes");
 			GFX_Text(0, 7, "EXIT=Back");
 			break;
+
+		case MENU_PAGER_BACKLIGHT: {
+			static const char *const labels[BACKLIGHT_TIME_COUNT] = {
+				"5 s", "10 s", "20 s", "30 s", "60 s", "Always on",
+			};
+			const uint8_t current = SETTINGS_PAGER_GetBacklightTime();
+			GFX_Text(0, 0, "DISPLAY LIGHT");
+			GFX_Text(0, 2, labels[current]);
+			GFX_Text(0, 4, "UP/DN=Change");
+			GFX_Text(0, 5, "after last key");
+			GFX_Text(0, 7, "EXIT=Back");
+			break;
+		}
 
 		case MENU_PAGER_SEQ_LIST:
 			DrawSequenceList();

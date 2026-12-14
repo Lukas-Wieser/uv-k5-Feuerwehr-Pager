@@ -99,7 +99,7 @@ A short press of **\*** on the home screen switches between Standard and Listeni
 
 ### Key Lock and Transmit Mode
 - **Key lock:** a long press of **F** (the `#` key) locks all keys including PTT (`LOCK` on the home screen); another long press unlocks. While locked, EXIT and PTT can still silence a running alarm (but not close the alarm screen).
-- **Transmit mode:** the firmware receives only, unless you switch the transmit mode on. Hold **\*** (long press) and press **PTT** while still holding it, then enter the transmit PIN (default `0000`, change it with menu item **8 - TX PIN**). The home screen shows `TX-ON`, and PTT now transmits while held instead of opening the monitor; the same gesture switches the mode off again. The mode is never stored and is off after every restart.
+- **Transmit mode:** the firmware receives only, unless you switch the transmit mode on. Hold **\*** (long press) and press **PTT** while still holding it, then enter the transmit PIN (default `0000`, change it with menu item **8 - TX PIN**). The home screen shows `TX-ON`, and PTT now transmits while held instead of opening the monitor; the same gesture switches the mode off again. The mode is never stored and is off after every restart. Switching it on also changes the pager mode from Standard to Listening (not stored either).
 - Transmitting: FM with the transmit settings of the CHIRP memory: frequency plus/minus offset (CHIRP duplex), CTCSS tone, power Low/Mid/High, bandwidth. The PA bias comes from the radio's own calibration (no calibration, no transmission); at most 60 s at a time. Only 136-174 MHz and 400-470 MHz are allowed, and DCS tones, reversed frequencies and AM channels are not transmitted; PTT shows a message instead. A running alarm sound blocks transmitting (PTT silences the alarm first).
 - **Untested on hardware.** The register sequences follow the original firmware, but nothing here could be tried on a radio. Check the output with suitable equipment, and use it only where you are allowed to transmit.
 
@@ -264,6 +264,7 @@ uint32_t elapsed = SysTick_GetTicks() - start;
    - **6 - UP/DN channel:** UP/DOWN switches whether the UP/DOWN keys change the channel on the home screen (default: off)
    - **7 - RX power save:** *experimental, untested on hardware*, default off. With the display dark in Standard mode the BK4819 sleeps 200 ms and listens 80 ms; a carrier above -97 dBm keeps it awake until it has been gone for 2 s. A transmission that starts during a sleep phase loses at most its first ~250 ms, so the usual second ID is still received, but a sequence that is sent only once and starts right with the tones can be missed. Test with your own alarm before relying on it
    - **8 - TX PIN:** enter a new four-digit transmit PIN (default `0000`); DOWN deletes the last digit
+   - **9 - Display light:** how long the display light stays on after the last key press: 5, 10 (default), 20, 30, 60 s or always on (always on prevents the RX power save)
    - **EXIT:** Return to the home screen
 
 Program channel frequencies and names in CHIRP using the firmware module in

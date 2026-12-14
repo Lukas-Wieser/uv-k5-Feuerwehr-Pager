@@ -247,6 +247,7 @@ void SETTINGS_PAGER_Load(void)
 		}
 		gSettingsPager.channel_switch = 0;
 		gSettingsPager.rx_power_save = 0;
+		gSettingsPager.backlight_time = 0;
 		SETTINGS_PAGER_Save();
 	} else if (magic == SETTINGS_PAGER_MAGIC && version == 1) {
 		LegacySettingsV1_t old;
@@ -467,4 +468,23 @@ void SETTINGS_PAGER_DurationText(uint8_t duration_index, char out[5])
 	out[n++] = (char)('0' + seconds % 10);
 	out[n++] = 's';
 	out[n] = '\0';
+}
+
+uint8_t SETTINGS_PAGER_GetBacklightTime(void)
+{
+	const uint8_t v = gSettingsPager.backlight_time;
+	return (v >= 1 && v <= BACKLIGHT_TIME_COUNT) ? (uint8_t)(v - 1) : BACKLIGHT_TIME_DEFAULT;
+}
+
+void SETTINGS_PAGER_SetBacklightTime(uint8_t index)
+{
+	if (index >= BACKLIGHT_TIME_COUNT)
+		index = BACKLIGHT_TIME_DEFAULT;
+	gSettingsPager.backlight_time = (uint8_t)(index + 1);
+}
+
+uint16_t SETTINGS_PAGER_BacklightSeconds(uint8_t index)
+{
+	static const uint16_t seconds[BACKLIGHT_TIME_COUNT] = { 5, 10, 20, 30, 60, 0 };
+	return index < BACKLIGHT_TIME_COUNT ? seconds[index] : 10;
 }

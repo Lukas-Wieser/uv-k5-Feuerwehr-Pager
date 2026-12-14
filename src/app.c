@@ -23,7 +23,6 @@
 #include "zvei.h"
 
 #define FRAC_DIGITS         5     // decimal digits of MHz in 10 Hz units
-#define BACKLIGHT_TICKS     1000  // 10 s
 #define RSSI_TICKS          10    // 100 ms
 #define BATTERY_TICKS       50    // sample every 500 ms
 
@@ -41,6 +40,7 @@ static bool     sLowBattery;
 static uint16_t sLowBatteryBeepTicks;
 
 static uint16_t sBacklightTicks;
+static bool     sBacklightAlways;   // display light never times out
 static uint8_t  sRssiTicks;
 static int16_t  sRssi_dBm = -160;
 static bool     sDirty = true;
@@ -207,7 +207,11 @@ static void WakeBacklight(void)
     if (!DisplayLit())
         sDirty = true;
     BOARD_SetBacklight(gSettings.backlight);
-    sBacklightTicks = BACKLIGHT_TICKS;
+    // 0 seconds = always on: the counter stays at 1 and never runs down
+    const uint16_t seconds =
+        SETTINGS_PAGER_BacklightSeconds(SETTINGS_PAGER_GetBacklightTime());
+    sBacklightTicks = seconds ? (uint16_t)(seconds * 100u) : 1;
+    sBacklightAlways = seconds == 0;
 }
 
 static void UpdateBlinking(void)
@@ -347,6 +351,10 @@ static void HandleTxPinKey(KEY_Code_t k)
             sTxPinEntry = false;
             if (SETTINGS_CheckTxPin(sTxPinDigits)) {
                 sTxMode = true;
+                // transmitting makes sense only while listening; not saved, so a restart
+                // brings back the configured mode
+                if (gSettingsPager.mode == PAGER_MODE_STANDARD)
+                    gSettingsPager.mode = PAGER_MODE_LISTENING;
                 ShowNotice("TX MODE ON");
             } else {
                 ShowNotice("WRONG PIN");
@@ -572,8 +580,8 @@ static void DrawStatusLine(void)
     };
     CHANNEL_FormatMode(&tuned, mode);
     // pager mode behind the modulation: NP no pager, PM pager mode, LM listening mode
-    strcat(mode, gSettingsPager.mode == PAGER_MODE_DISABLED ? " NP"
-                 : gSettingsPager.mode == PAGER_MODE_LISTENING ? " LM" : " PM");
+    strcat(mode, gSettingsPager.mode == PAGER_MODE_DISABLED ? "  NP"
+                 : gSettingsPager.mode == PAGER_MODE_LISTENING ? "  LM" : "  PM");
     GFX_Text(0, 0, mode);
 
     // right side: "7.84V SQ3", or "LOW BAT SQ3" when the battery is nearly empty
@@ -697,36 +705,50 @@ static void DrawAlarmScreen(void)
     const char *title = ALARM_GetEventCount() > 0 ? "ALARM" : "HISTORY";
     GFX_Text(0, 0, title);
 
-    // right side of the header: scroll position and age of the top entry, "2/5 12m ago"
+    // right side of the header: scroll position and age of the top entry, "2/5 12m ago".
+    // Parts that do not fit next to the title are dropped: " ago", then the position.
     const uint8_t total = AlarmRowCount();
     const uint8_t max_scroll = total > ALARM_ROWS_VISIBLE ? total - ALARM_ROWS_VISIBLE : 0;
     if (sAlarmScroll > max_scroll)
         sAlarmScroll = max_scroll;
-    char head[24];
-    head[0] = '\0';
+    char pos[10];
+    pos[0] = '\0';
     if (total > ALARM_ROWS_VISIBLE) {
-        AppendNumber(head, sAlarmScroll + 1u);
-        strcat(head, "/");
-        AppendNumber(head, total);
-        strcat(head, " ");
+        AppendNumber(pos, sAlarmScroll + 1u);
+        strcat(pos, "/");
+        AppendNumber(pos, total);
+        strcat(pos, " ");
     }
+    char age[8];
+    age[0] = '\0';
+    bool restored = false;
     AlarmEntry_t top;
     for (uint8_t r = sAlarmScroll; r < total; r++) {
         const AlarmRowKind_t kind = AlarmGetRow(r, &top);
         if (kind == ROW_ENTRY) {
-            if (top.restored) {
-                strcat(head, "earlier");
-            } else {
+            restored = top.restored;
+            if (!restored) {
                 const uint32_t now = ALARM_GetUptimeSeconds();
-                AppendAge(head, now > top.time_s ? now - top.time_s : 0);
-                if (GFX_TextWidth(title) + GFX_TextWidth(head) + 4 * (GFX_CHAR_W + 1) + 8
-                    <= LCD_WIDTH)
-                    strcat(head, " ago");
+                AppendAge(age, now > top.time_s ? now - top.time_s : 0);
             }
             break;
         }
         if (kind == ROW_NONE)
             break;
+    }
+    char head[24];
+    const uint8_t room = (uint8_t)(LCD_WIDTH - GFX_TextWidth(title) - (GFX_CHAR_W + 1));
+    for (uint8_t attempt = 0; attempt < 4; attempt++) {
+        head[0] = '\0';
+        if (attempt < 2)
+            strcat(head, pos);
+        strcat(head, restored ? "earlier" : age);
+        if ((attempt & 1) == 0 && !restored && age[0] != '\0')
+            strcat(head, " ago");
+        if (GFX_TextWidth(head) <= room)
+            break;
+        if (attempt == 3)
+            head[0] = '\0';
     }
     GFX_TextRight(LCD_WIDTH, 0, head);
 
@@ -898,7 +920,7 @@ void APP_Tick10ms(void)
     UpdateBlinking();
 
     // The backlight stays under control of the blinking while an alarm runs
-    if (!sBlinking && sBacklightTicks && --sBacklightTicks == 0)
+    if (!sBlinking && !sBacklightAlways && sBacklightTicks && --sBacklightTicks == 0)
         BOARD_SetBacklight(0);
 
     if (sDirty) {
