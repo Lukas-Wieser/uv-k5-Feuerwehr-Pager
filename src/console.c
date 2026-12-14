@@ -32,6 +32,7 @@ static char    sLine[LINE_MAX];
 static uint8_t sLineLen;
 static bool    sOverflow;
 static uint8_t sAutoRead = 4;
+static bool    sEvents;   // asynchronous "I"/"D" lines, off by default (see console.h)
 static uint8_t sFrame[CLONE_FRAME_MAX];
 static uint16_t sFrameLength;
 static uint16_t sFrameExpected;
@@ -285,6 +286,12 @@ static void Execute(const char *line)
         UART_Print("P "); PutHex(a, 2); Newline();
         return;
 
+    case 'e':
+        if (!ParseNumber(&p, 16, &a) || a > 1) { Error("usage: e 0|1"); return; }
+        sEvents = a != 0;
+        UART_Print("S "); PutHex(a, 1); Newline();
+        return;
+
     case 'v':
         UART_Print("V k5-minimal " VERSION_STRING " (" BUILD_ID ")");
         Newline();
@@ -347,7 +354,9 @@ void CONSOLE_Poll(void)
 
 void CONSOLE_OnRadioInterrupt(uint16_t status, uint8_t tone_code, bool decode_allowed)
 {
-    if (sCloneSession) {
+    // Off by default: the blocking UART output and the extra register reads only
+    // cost time and power in normal use
+    if (!sEvents || sCloneSession) {
         return;
     }
     UART_Print("I ");

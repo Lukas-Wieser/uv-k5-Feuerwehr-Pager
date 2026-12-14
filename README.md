@@ -83,7 +83,9 @@ uv-k5-Feuerwehr-Pager/
    - A silent alarm never interrupts a loud one; a loud alarm that follows a silent one starts immediately
    - EXIT or PTT silences the alarm and stops blinking (the alarm screen stays). Only EXIT closes the alarm screen (if the alarm ran its full length, the first EXIT closes it)
     - The receiver cannot listen while a tone plays, so an audible alarm starts only after 7 s without a further matching 5-tone sequence (screen and blinking start at once; each new sequence restarts the 7 s; the alarm duration counts from the start of the sound)
-    - UP/DOWN scroll through the alarm list: current alarms (newest first, numbered "01. Name"), a separator line, then the last 16 dismissed alarms; another separator line marks every gap of more than 15 minutes between two alarms. A short press of MENU on the home screen reopens this history (RAM only, cleared on power-off). When several sequences were detected, the alarm type with the highest priority plays (low to high: None, 440 Hz, 880 Hz, Woop, Wail)
+    - UP/DOWN scroll through the alarm list: current alarms (newest first, numbered "01. Name"), a separator line, then the last 16 dismissed alarms; another separator line marks every gap of more than 15 minutes between two alarms. A short press of MENU on the home screen reopens this history. The header shows the age of the top entry ("12m ago"). The newest 16 alarms are also stored in the EEPROM (0x1BD0-0x1BFF) and come back after a power-up, without time ("earlier") and without sound; alarms that were not dismissed show up again on the alarm screen. When several sequences were detected, the alarm type with the highest priority plays (low to high: None, 440 Hz, 880 Hz, Woop, Wail)
+    - A silenced alarm that is still on the screen flashes the red LED briefly every 2 s until EXIT dismisses it
+    - A long alarm sound pauses for a 1.5 s listening window every 6 s (`ALARM_LISTEN_*` in `src/alarm.h`), so further sequences are not missed while the siren plays; the channel audio is open in the window
    - After the alarm: 5-minute RX window opens (audio enabled, if enabled in the settings)
 3. Returns to silent monitoring
 
@@ -251,6 +253,7 @@ uint32_t elapsed = SysTick_GetTicks() - start;
    - **4 - PIN:** Enable/change the admin PIN (`1`, then 4 digits) or disable it (`0`); UP/DOWN toggles ON/OFF (ON asks for a new PIN)
    - **5 - Alarm start:** UP/DOWN switches between *Squelch closed* (default: the loud alarm starts once the squelch has been closed for 1 s, i.e. nobody is talking on the channel; needs squelch level > 0; starts after 60 s at the latest) and *After 7s quiet* (starts after 7 s without a further sequence)
    - **6 - UP/DN channel:** UP/DOWN switches whether the UP/DOWN keys change the channel on the home screen (default: off)
+   - **7 - RX power save:** *experimental, untested on hardware*, default off. With the display dark in Standard mode the BK4819 sleeps 200 ms and listens 80 ms; a carrier above -97 dBm keeps it awake until it has been gone for 2 s. A transmission that starts during a sleep phase loses at most its first ~250 ms, so the usual second ID is still received, but a sequence that is sent only once and starts right with the tones can be missed. Test with your own alarm before relying on it
    - **EXIT:** Return to the home screen
 
 Program channel frequencies and names in CHIRP using the firmware module in

@@ -29,11 +29,19 @@ typedef enum {
 #define ALARM_MAX_EVENTS 16
 #define ALARM_HISTORY_MAX 16
 
+// EEPROM record of the newest alarms: 0x1BD0-0x1BFF lies between the CHIRP channel names
+// (end 0x1BCF) and the DTMF contacts (0x1C00) and is not used by the stock layout. A CHIRP
+// upload rewrites it with the contents of its own image, which only costs the list.
+#define ALARM_PERSIST_ADDR 0x1BD0
+#define ALARM_PERSIST_SIZE 48
+#define ALARM_PERSIST_MAX  16
+
 // One alarm as listed on the alarm screen
 typedef struct {
 	uint8_t  id;        // sequence index
 	uint16_t number;    // running alarm number 1..999 (wraps)
 	uint32_t time_s;    // seconds since power-up of the (last) trigger
+	bool     restored;  // loaded from the EEPROM after a power-up: time_s is unknown
 } AlarmEntry_t;
 #define ALARM_DEFAULT_DURATION_MS 30000u
 
@@ -51,6 +59,14 @@ typedef enum {
 	ALARM_START_TIMER = 0,
 	ALARM_START_SQUELCH = 1,
 } AlarmStart_t;
+
+// The BK4819 cannot listen while it plays a tone. A long alarm sound therefore pauses for
+// a listening window every ALARM_LISTEN_PLAY_MS, long enough for one complete 5-tone
+// sequence (about 350 ms, usually sent twice) plus the time the receiver needs to settle.
+// A sequence that arrives in the window delays the sound as usual (ALARM_SOUND_HOLDOFF_MS
+// or the squelch rule), and the channel audio is open meanwhile.
+#define ALARM_LISTEN_PLAY_MS       6000u
+#define ALARM_LISTEN_WINDOW_MS     1500u
 
 #define ALARM_SQUELCH_QUIET_MS     1000u
 #define ALARM_SQUELCH_MAX_WAIT_MS  60000u
@@ -82,12 +98,21 @@ bool ALARM_IsScreenVisible(void);
 // True while at least one alarm event is running (sound and/or blinking)
 bool ALARM_IsRunning(void);
 
+// True while there are alarms on the screen that were not dismissed yet and none of
+// them is running any more (sound silenced or over): the display must keep reminding
+bool ALARM_HasPending(void);
+
+// Seconds since power-up, the time base of AlarmEntry_t.time_s (counts in pager mode)
+uint32_t ALARM_GetUptimeSeconds(void);
+
 // Events shown on the alarm screen, oldest first
 uint8_t ALARM_GetEventCount(void);
 bool ALARM_GetEvent(uint8_t position, AlarmEntry_t *entry);
 
-// History of dismissed alarms (RAM only, lost on power-off), newest first. Dismissing
-// the alarm screen moves its events here; the oldest entries fall out when full.
+// History of dismissed alarms, newest first. Dismissing the alarm screen moves its events
+// here; the oldest entries fall out when full. The newest ALARM_PERSIST_MAX alarms,
+// including those not yet dismissed, are also kept in the EEPROM and come back after a
+// power-up (without their time and without sound).
 uint8_t ALARM_GetHistoryCount(void);
 bool ALARM_GetHistory(uint8_t position, AlarmEntry_t *entry);
 

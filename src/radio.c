@@ -5,6 +5,7 @@
 // APP_StartListening(), reduced to a single VFO with no CTCSS/DCS, VOX,
 // DTMF, scrambler or compander.
 
+#include "alarm.h"
 #include "board.h"
 #include "audio.h"
 #include "console.h"
@@ -43,9 +44,69 @@ static uint8_t sSquelchSampleTicks;
 static uint8_t sSquelchHang;
 
 #define SQUELCH_HANG_SAMPLES 10   // 200 ms
+
+// ---- Receiver power saving (setting "RX power save", standard pager mode only) -------
+//
+// While nothing is going on and the display is dark, the BK4819 sleeps for
+// PS_SLEEP_TICKS, then listens for at least PS_AWAKE_TICKS. A carrier at or above the
+// decode floor keeps it awake until it has been gone for PS_HOLD_TICKS. A signal below
+// that floor is rejected by the decode gate anyway, so nothing decodable is missed except
+// the part of a transmission that falls into a sleep phase before its carrier is seen
+// (at most about PS_SLEEP_TICKS + PS_SETTLE_TICKS). Tone IDs are normally sent twice.
+#define PS_SLEEP_TICKS  20   // 200 ms
+#define PS_AWAKE_TICKS  8    //  80 ms listening window
+#define PS_SETTLE_TICKS 4    //  40 ms until the RSSI after wake-up can be trusted
+#define PS_HOLD_TICKS   200  //   2 s after the last carrier (repeat IDs, short breaks)
+
+static bool    sPsAllowed;       // set by the application: nobody is using the radio
+static bool    sPsSleeping;
+static uint8_t sPsTicks;         // ticks in the current phase
+static uint8_t sPsHold;
+static int16_t sLastRssi_dBm = -160;
 bool RADIO_IsValidFrequency(uint32_t f)
 {
     return (f >= FREQ_MIN && f < FREQ_GAP_LOWER) || (f >= FREQ_GAP_UPPER && f <= FREQ_MAX);
+}
+
+static void PowerSaveWake(void)
+{
+    if (!sPsSleeping)
+        return;
+    sPsSleeping = false;
+    sPsTicks = 0;
+
+    BK4819_ToggleGpioOut(BK4819_GPIO0_PIN28_RX_ENABLE, true);
+    BK4819_RX_TurnOn();
+    // Do not rely on the chip keeping the decoder set-up through its sleep
+    BK4819_WriteRegister(BK4819_REG_3F, BK4819_REG_3F_DTMF_5TONE_FOUND);
+    BK4819_Enable5Tone();
+}
+
+static void PowerSaveSleep(void)
+{
+    sPsSleeping = true;
+    sPsTicks = 0;
+    BK4819_Sleep();
+    BK4819_ToggleGpioOut(BK4819_GPIO0_PIN28_RX_ENABLE, false);
+}
+
+static bool PowerSaveEligible(void)
+{
+    return sPsAllowed && gSettingsPager.rx_power_save
+        && gSettingsPager.mode == PAGER_MODE_STANDARD
+        && !sMonitor && !sAudioOpen && !AUDIO_IsPlaying()
+        && !ALARM_IsRunning() && !ALARM_HasPending() && !ALARM_IsPostAlarmRxActive()
+        && ZVEI_GetState() == ZVEI_STATE_IDLE;
+}
+
+void RADIO_SetPowerSaveAllowed(bool allowed)
+{
+    sPsAllowed = allowed;
+}
+
+bool RADIO_IsSleeping(void)
+{
+    return sPsSleeping;
 }
 
 static void ApplyAudio(bool open)
@@ -155,6 +216,10 @@ void RADIO_Apply(void)
 {
     const uint32_t f = gSettings.frequency;
 
+    sPsSleeping = false;   // the set-up below wakes the chip completely
+    sPsTicks = 0;
+    sPsHold = 0;
+
     sSquelchOpen = gSettings.squelch == 0;
     sSquelchSampleTicks = 0;
     sSquelchHang = 0;
@@ -202,6 +267,13 @@ void RADIO_Init(void)
 
 void RADIO_Poll(void)
 {
+    if (sPsSleeping) {
+        // The chip does not answer register reads while it sleeps
+        if (!PowerSaveEligible() || ++sPsTicks >= PS_SLEEP_TICKS)
+            PowerSaveWake();
+        return;
+    }
+
     while (BK4819_ReadRegister(BK4819_REG_0C) & 1u) {
         const uint16_t status = BK4819_ReadRegister(BK4819_REG_02);
         BK4819_WriteRegister(BK4819_REG_02, 0);
@@ -210,7 +282,8 @@ void RADIO_Poll(void)
             const uint8_t tone_code = BK4819_Get5ToneCode();
             const bool decode_allowed = BK4819_GetRSSI_dBm() >= ZVEI_RSSI_FLOOR_DBM;
             CONSOLE_OnRadioInterrupt(status, tone_code, decode_allowed);
-            if (decode_allowed)
+            // The detector's clock only runs in pager mode (ZVEI_Tick10ms)
+            if (decode_allowed && gSettingsPager.mode != PAGER_MODE_DISABLED)
                 ZVEI_ProcessDetectedToneIndex(tone_code);
         } else {
             CONSOLE_OnRadioInterrupt(status, 0xFF, false);
@@ -218,10 +291,25 @@ void RADIO_Poll(void)
     }
     UpdateSquelch();
     UpdateAudio();
+
+    if (!PowerSaveEligible()) {
+        sPsTicks = PS_AWAKE_TICKS;   // may sleep at once when it becomes possible
+        sPsHold = 0;
+        return;
+    }
+    if (sPsTicks < 255)
+        sPsTicks++;
+    if (sPsTicks >= PS_SETTLE_TICKS && RADIO_GetRSSI_dBm() >= ZVEI_RSSI_FLOOR_DBM)
+        sPsHold = PS_HOLD_TICKS;
+    else if (sPsHold > 0)
+        sPsHold--;
+    if (sPsHold == 0 && sPsTicks >= PS_AWAKE_TICKS)
+        PowerSaveSleep();
 }
 
 void RADIO_SetMonitor(bool on)
 {
+    PowerSaveWake();
     sMonitor = on;
     UpdateAudio();
 }
@@ -233,5 +321,7 @@ bool RADIO_IsSquelchOpen(void) { return sSquelchOpen; }
 
 int16_t RADIO_GetRSSI_dBm(void)
 {
-    return BK4819_GetRSSI_dBm();
+    if (!sPsSleeping)
+        sLastRssi_dBm = BK4819_GetRSSI_dBm();
+    return sLastRssi_dBm;
 }

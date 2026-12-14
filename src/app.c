@@ -80,6 +80,9 @@ static bool AlarmSeparatorBefore(uint8_t k)
         return false;
     if (k == ALARM_GetEventCount())
         return true;
+    // Entries read back after a power-up have no time: one group, apart from newer ones
+    if (newer.restored || older.restored)
+        return newer.restored != older.restored;
     const uint32_t gap = newer.time_s > older.time_s
         ? newer.time_s - older.time_s
         : older.time_s - newer.time_s;
@@ -128,6 +131,20 @@ static void ScrollAlarmScreen(bool down)
 
 // ---------------------------------------------------------------- helpers
 
+static void AppendNumber(char *out, uint32_t v)   // not padded
+{
+    char digits[10];
+    uint8_t n = 0;
+    out += strlen(out);
+    do {
+        digits[n++] = (char)('0' + v % 10);
+        v /= 10;
+    } while (v && n < sizeof(digits));
+    while (n)
+        *out++ = digits[--n];
+    *out = '\0';
+}
+
 static void U32ToDec(uint32_t v, char *out, uint8_t width)  // zero-padded
 {
     for (int i = width - 1; i >= 0; i--) {
@@ -137,8 +154,31 @@ static void U32ToDec(uint32_t v, char *out, uint8_t width)  // zero-padded
     out[width] = '\0';
 }
 
+static bool DisplayLit(void)
+{
+    return sBacklightTicks > 0 || sBlinking;
+}
+
+// Unit of an age in seconds: "45s", "12m", "3h", "2d"
+static void AppendAge(char *out, uint32_t seconds)
+{
+    char unit = 's';
+    if (seconds >= 86400u) { seconds /= 86400u; unit = 'd'; }
+    else if (seconds >= 3600u) { seconds /= 3600u; unit = 'h'; }
+    else if (seconds >= 60u) { seconds /= 60u; unit = 'm'; }
+    if (seconds > 99)
+        seconds = 99;
+    AppendNumber(out, seconds);
+    const size_t n = strlen(out);
+    out[n] = unit;
+    out[n + 1] = '\0';
+}
+
 static void WakeBacklight(void)
 {
+    // Changes made while the backlight was off were not drawn: catch up now
+    if (!DisplayLit())
+        sDirty = true;
     BOARD_SetBacklight(gSettings.backlight);
     sBacklightTicks = BACKLIGHT_TICKS;
 }
@@ -169,6 +209,32 @@ static void UpdateBlinking(void)
     }
 }
 
+// A silenced alarm that nobody acknowledged flashes the red LED briefly every 2 s. The LED
+// needs no audio, so the receiver keeps listening, and it costs next to no power.
+#define REMINDER_PERIOD_TICKS 200
+#define REMINDER_ON_TICKS     8
+static uint8_t sReminderTicks;
+static bool    sReminderLed;
+
+static void UpdateReminder(void)
+{
+    const bool pending = gSettingsPager.mode != PAGER_MODE_DISABLED && ALARM_HasPending();
+    bool led = false;
+
+    if (pending) {
+        if (++sReminderTicks >= REMINDER_PERIOD_TICKS)
+            sReminderTicks = 0;
+        led = sReminderTicks < REMINDER_ON_TICKS;
+    } else {
+        sReminderTicks = 0;
+    }
+
+    if (led != sReminderLed) {
+        sReminderLed = led;
+        BK4819_ToggleGpioOut(BK4819_GPIO5_PIN1_RED, led);
+    }
+}
+
 static void UpdateLowBattery(void)
 {
     // The voltage drops while the speaker plays, so only judge it without sound
@@ -191,7 +257,7 @@ static void UpdateLowBattery(void)
         return;
     }
     // Never over an alarm, a menu preview or a busy channel
-    if (ALARM_IsRunning() || AUDIO_IsPlaying() || sPagerMenuActive
+    if (ALARM_IsRunning() || AUDIO_IsPlaying() || sPagerMenuActive || RADIO_IsSleeping()
         || RADIO_IsMonitoring() || sRssi_dBm >= LOW_BAT_QUIET_DBM)
         return;
     AUDIO_PlayTone(LOW_BAT_BEEP_HZ, LOW_BAT_BEEP_MS);
@@ -447,23 +513,44 @@ static void DrawRssi(void)
 
 static void DrawAlarmScreen(void)
 {
-    char buf[PAGER_SEQUENCE_NAME_LENGTH + 1];
     char line[4 + PAGER_SEQUENCE_NAME_LENGTH + 1];
 
     GFX_Clear();
-    GFX_Text(0, 0, ALARM_GetEventCount() > 0 ? "*** ALARM ***" : "ALARM HISTORY");
+    const char *title = ALARM_GetEventCount() > 0 ? "ALARM" : "HISTORY";
+    GFX_Text(0, 0, title);
 
-    // scroll position, e.g. "2/5"
+    // right side of the header: scroll position and age of the top entry, "2/5 12m ago"
     const uint8_t total = AlarmRowCount();
     const uint8_t max_scroll = total > ALARM_ROWS_VISIBLE ? total - ALARM_ROWS_VISIBLE : 0;
     if (sAlarmScroll > max_scroll)
         sAlarmScroll = max_scroll;
+    char head[24];
+    head[0] = '\0';
     if (total > ALARM_ROWS_VISIBLE) {
-        U32ToDec(sAlarmScroll + 1, buf, sAlarmScroll + 1 >= 10 ? 2 : 1);
-        strcat(buf, "/");
-        U32ToDec(total, buf + strlen(buf), total >= 10 ? 2 : 1);
-        GFX_TextRight(LCD_WIDTH, 0, buf);
+        AppendNumber(head, sAlarmScroll + 1u);
+        strcat(head, "/");
+        AppendNumber(head, total);
+        strcat(head, " ");
     }
+    AlarmEntry_t top;
+    for (uint8_t r = sAlarmScroll; r < total; r++) {
+        const AlarmRowKind_t kind = AlarmGetRow(r, &top);
+        if (kind == ROW_ENTRY) {
+            if (top.restored) {
+                strcat(head, "earlier");
+            } else {
+                const uint32_t now = ALARM_GetUptimeSeconds();
+                AppendAge(head, now > top.time_s ? now - top.time_s : 0);
+                if (GFX_TextWidth(title) + GFX_TextWidth(head) + 4 * (GFX_CHAR_W + 1) + 8
+                    <= LCD_WIDTH)
+                    strcat(head, " ago");
+            }
+            break;
+        }
+        if (kind == ROW_NONE)
+            break;
+    }
+    GFX_TextRight(LCD_WIDTH, 0, head);
 
     for (uint8_t row = 0; row < ALARM_ROWS_VISIBLE && sAlarmScroll + row < total; row++) {
         const uint8_t page = 1 + row * 2;
@@ -548,6 +635,8 @@ void APP_Tick10ms(void)
     }
 
     CONSOLE_Poll();
+    // The receiver may only nap while nobody looks at or operates the device
+    RADIO_SetPowerSaveAllowed(!DisplayLit() && !sPagerMenuActive);
     RADIO_Poll();
     AUDIO_Tick10ms();   // also drives menu previews when the pager is disabled
 
@@ -585,7 +674,9 @@ void APP_Tick10ms(void)
         const int16_t r = RADIO_GetRSSI_dBm();
         if (r != sRssi_dBm) {
             sRssi_dBm = r;
-            sDirty = true;
+            // The RSSI changes constantly; nobody sees the redraw with the backlight off
+            if (DisplayLit())
+                sDirty = true;
         }
     }
 
@@ -607,6 +698,7 @@ void APP_Tick10ms(void)
     }
 
     UpdateLowBattery();
+    UpdateReminder();
     UpdateBlinking();
 
     // The backlight stays under control of the blinking while an alarm runs

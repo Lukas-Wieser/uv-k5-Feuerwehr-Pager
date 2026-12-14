@@ -13,8 +13,10 @@
 //   p N           words to read automatically on each FIFO-almost-full
 //                 interrupt (default 4, 0 = don't read)            -> "P N"
 //   v             version                                          -> "V ..."
+//   e 0|1         switch the asynchronous events below off/on      -> "S N"
+//                 (off after every power-up)
 //
-// Asynchronous events:
+// Asynchronous events (only after "e 1"):
 //   I SSSS Cx A/X BK4819 interrupt; C is symbol index, A accepted, X RSSI-filtered
 //   D wwww ...    FIFO words read automatically after FIFO-almost-full
 //

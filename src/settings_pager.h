@@ -55,6 +55,7 @@ typedef struct {
 	PagerSequence_t sequence[PAGER_SEQUENCE_COUNT];
 	uint8_t         alarm_start;          // AlarmStart_t, appended last so the CHIRP layout stays valid
 	uint8_t         channel_switch;       // 1 = UP/DOWN on the home screen change the channel
+	uint8_t         rx_power_save;        // 1 = receiver sleeps between listening windows (radio.c)
 } SettingsPager_t;
 
 _Static_assert(sizeof(PagerSequence_t) == 14, "PagerSequence_t must be 14 bytes");

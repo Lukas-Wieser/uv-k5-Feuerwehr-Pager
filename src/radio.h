@@ -23,6 +23,12 @@ bool RADIO_IsSquelchOpen(void);   // RSSI squelch state; always true when the sq
 void RADIO_RestoreAudio(void);   // re-apply AF path and amplifier after a tone ended
 bool RADIO_IsMonitoring(void);
 
-int16_t RADIO_GetRSSI_dBm(void);
+int16_t RADIO_GetRSSI_dBm(void);   // last value while the receiver sleeps
+
+// Receiver power saving (setting "RX power save"): the application allows it while nobody
+// uses the radio (display dark, no menu). RADIO_IsSleeping() is true between listening
+// windows; do not touch the BK4819 or start a tone then.
+void RADIO_SetPowerSaveAllowed(bool allowed);
+bool RADIO_IsSleeping(void);
 
 #endif

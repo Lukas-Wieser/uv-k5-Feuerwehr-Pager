@@ -14,7 +14,7 @@ from chirp.drivers import uvk5
 
 _PAGER_SETTINGS_OFFSET = 0x1D10
 _PAGER_SETTINGS_SIZE_V1 = 92
-_PAGER_SETTINGS_SIZE_V2 = 240     # layouts 2 and 3: 236 bytes of fields + alarm_start + padding
+_PAGER_SETTINGS_SIZE_V2 = 240     # layouts 2 and 3: 236 bytes of fields + alarm_start, channel_switch, rx_power_save + padding
 _PAGER_SETTINGS_MAGIC = b"NGAP"
 _UPLOAD_END = 0x1E00              # the calibration at 0x1E00 is never uploaded
 _UPLOAD_BLOCK = 0x80
@@ -26,6 +26,7 @@ _OFFSET_PIN_ENABLED = 10
 _OFFSET_POST_ALARM_RX = 11
 _OFFSET_ALARM_START = 236
 _OFFSET_CHANNEL_SWITCH = 237      # layout 3 only
+_OFFSET_RX_POWER_SAVE = 238       # layout 3 only, firmware with the receiver power saving
 _DURATION_SECONDS = (5, 10, 15, 30, 45, 60)
 _DURATION_NAMES = tuple("{} s".format(s) for s in _DURATION_SECONDS)
 _ALARM_NAMES_V2 = ("440 Hz tone", "880 Hz tone", "Woop siren", "Wail siren",
@@ -208,6 +209,8 @@ class UVK5FeuerwehrPagerRadio(uvk5.UVK5Radio):
             self._pager_write(_OFFSET_ALARM_START, int(value))
         elif name == "pager.channel_switch" and version == 3:
             self._pager_write(_OFFSET_CHANNEL_SWITCH, 1 if bool(value) else 0)
+        elif name == "pager.rx_power_save" and version == 3:
+            self._pager_write(_OFFSET_RX_POWER_SAVE, 1 if bool(value) else 0)
         elif name.startswith("pager.seq"):
             number, _, field = name[len("pager.seq"):].partition(".")
             if not number.isdigit() or not 1 <= int(number) <= _SEQUENCE_COUNT:
@@ -302,6 +305,10 @@ class UVK5FeuerwehrPagerRadio(uvk5.UVK5Radio):
                 "pager.channel_switch", "Kanalwechsel mit AUF/AB im Startbildschirm",
                 chirp_settings.RadioSettingValueBoolean(
                     data[_OFFSET_CHANNEL_SWITCH] == 1)))
+            group.append(chirp_settings.RadioSetting(
+                "pager.rx_power_save", "Empfaenger-Sparmodus (experimentell)",
+                chirp_settings.RadioSettingValueBoolean(
+                    data[_OFFSET_RX_POWER_SAVE] == 1)))
 
         for index in range(_SEQUENCE_COUNT):
             offset = _SEQUENCE_OFFSET + index * _SEQUENCE_SIZE

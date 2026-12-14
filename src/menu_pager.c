@@ -428,6 +428,9 @@ bool MENU_PAGER_HandleKey(char key)
 			} else if (key == '6') {
 				sMenuContext.state = MENU_PAGER_CHANNEL_KEYS;
 				return true;
+			} else if (key == '7') {
+				sMenuContext.state = MENU_PAGER_POWER_SAVE;
+				return true;
 			} else if (key == '\x1B') {  // Escape - exit menu
 				sMenuContext.state = MENU_PAGER_IDLE;
 				sMenuContext.pin_authenticated = false;
@@ -510,6 +513,22 @@ bool MENU_PAGER_HandleKey(char key)
 					gSettingsPager.channel_switch = gSettingsPager.channel_switch ? 0 : 1;
 				} else {
 					gSettingsPager.channel_switch = key == '1' ? 1 : 0;
+				}
+				SETTINGS_PAGER_Save();
+				return true;
+			}
+			break;
+
+		case MENU_PAGER_POWER_SAVE:
+			if (key == '\x1B') {
+				sMenuContext.state = MENU_PAGER_MAIN;
+				return true;
+			}
+			if (key == '+' || key == '-' || key == '0' || key == '1') {
+				if (key == '+' || key == '-') {
+					gSettingsPager.rx_power_save = gSettingsPager.rx_power_save ? 0 : 1;
+				} else {
+					gSettingsPager.rx_power_save = key == '1' ? 1 : 0;
 				}
 				SETTINGS_PAGER_Save();
 				return true;
@@ -698,14 +717,15 @@ void MENU_PAGER_Draw(void)
 			break;
 
 		case MENU_PAGER_MAIN:
-			GFX_Text(0, 0, "PAGER MENU");
+			GFX_Text(0, 0, "PAGER");
+			GFX_TextRight(LCD_WIDTH, 0, "EXIT=Close");
 			GFX_Text(0, 1, "1-Mode");
 			GFX_Text(0, 2, "2-Sequences");
 			GFX_Text(0, 3, "3-Channel");
 			GFX_Text(0, 4, gSettingsPager.admin_pin.enabled ? "4-PIN (ON)" : "4-PIN (OFF)");
 			GFX_Text(0, 5, "5-Alarm start");
 			GFX_Text(0, 6, "6-UP/DN channel");
-			GFX_Text(0, 7, "EXIT=Close");
+			GFX_Text(0, 7, "7-RX power save");
 			break;
 
 		case MENU_PAGER_MODE_SELECT:
@@ -740,6 +760,18 @@ void MENU_PAGER_Draw(void)
 			GFX_Text(0, 4, "On: UP/DN switch");
 			GFX_Text(0, 5, "channel at home");
 			GFX_Text(0, 6, "UP/DN=Change");
+			GFX_Text(0, 7, "EXIT=Back");
+			break;
+
+		case MENU_PAGER_POWER_SAVE:
+			GFX_Text(0, 0, "RX POWER SAVE");
+			GFX_Text(0, 1, "Off");
+			GFX_Text(0, 2, "On (untested)");
+			GFX_Text(112, gSettingsPager.rx_power_save ? 2 : 1, "*");
+			GFX_Text(0, 3, "UP/DN=Change");
+			GFX_Text(0, 4, "Standard mode only");
+			GFX_Text(0, 5, "Display dark only:");
+			GFX_Text(0, 6, "radio naps, wakes");
 			GFX_Text(0, 7, "EXIT=Back");
 			break;
 

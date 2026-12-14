@@ -13,6 +13,11 @@
 #define CODE_EMPTY          0x0F
 #define DEFAULT_DURATION_INDEX 3   // 30 s
 
+// Tone frequency of digit 0-9 and R, as stored by firmware with layout version 1
+static const uint16_t sLegacyDigitHz[11] = {
+	2400, 1060, 1160, 1270, 1400, 1530, 1670, 1830, 2000, 2200, 2600
+};
+
 static const uint16_t sDurationMs[PAGER_DURATION_STEP_COUNT] = {
 	5000, 10000, 15000, 30000, 45000, 60000
 };
@@ -30,7 +35,7 @@ typedef struct {
 	uint32_t       magic;
 	uint8_t        version;
 	uint8_t        mode;
-	ZVEI_Code_t    target_code[2];
+	uint16_t       target_code[2][5];   // tone frequencies in Hz
 	bool           code_enabled[2];
 	LegacyPreset_t alarm_config[2];
 	AdminPIN_t     admin_pin;
@@ -156,18 +161,14 @@ static void MigrateFromV1(const LegacySettingsV1_t *old)
 	gSettingsPager.enable_post_alarm_rx = old->enable_post_alarm_rx;
 
 	for (uint8_t slot = 0; slot < 2; slot++) {
-		const uint16_t tones[5] = {
-			old->target_code[slot].tone1, old->target_code[slot].tone2,
-			old->target_code[slot].tone3, old->target_code[slot].tone4,
-			old->target_code[slot].tone5,
-		};
+		const uint16_t *tones = old->target_code[slot];
 		PagerSequence_t *sequence = &gSettingsPager.sequence[slot];
 		bool valid = true;
 
 		for (uint8_t position = 0; position < PAGER_SEQUENCE_CODE_LENGTH; position++) {
 			uint8_t digit = CODE_EMPTY;
 			for (uint8_t d = 0; d <= 10; d++) {
-				if (ZVEI_DigitToFrequency(d) == tones[position]) {
+				if (sLegacyDigitHz[d] == tones[position]) {
 					digit = d;
 					break;
 				}
@@ -217,6 +218,9 @@ void SETTINGS_PAGER_Load(void)
 		if (gSettingsPager.channel_switch > 1) {
 			gSettingsPager.channel_switch = 0;
 		}
+		if (gSettingsPager.rx_power_save > 1) {
+			gSettingsPager.rx_power_save = 0;   // 0xFF in an erased tail
+		}
 	} else if (magic == SETTINGS_PAGER_MAGIC && version == 2) {
 		// Same layout, but the names were plain ASCII in the 10 name bytes
 		memcpy(&gSettingsPager, raw, sizeof(gSettingsPager));
@@ -242,6 +246,7 @@ void SETTINGS_PAGER_Load(void)
 			gSettingsPager.alarm_start = ALARM_START_SQUELCH;
 		}
 		gSettingsPager.channel_switch = 0;
+		gSettingsPager.rx_power_save = 0;
 		SETTINGS_PAGER_Save();
 	} else if (magic == SETTINGS_PAGER_MAGIC && version == 1) {
 		LegacySettingsV1_t old;
