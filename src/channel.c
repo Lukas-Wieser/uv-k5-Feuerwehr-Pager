@@ -115,10 +115,11 @@ bool CHANNEL_ApplyToSettings(uint8_t index, const RadioChannel_t *channel)
 
 void CHANNEL_FormatMode(const RadioChannel_t *channel, char out[CHANNEL_MODE_TEXT_LENGTH])
 {
-	const char *modulation = channel->modulation == MOD_AM ? "AM" : "FM";
-	const char *bandwidth = channel->bandwidth == BK4819_FILTER_BW_WIDE ? " 25k" : " 12.5k";
-	strcpy(out, modulation);
-	strcat(out, bandwidth);
+	// AM, WFM (wide, 25 kHz) or NFM (narrow, 12.5 kHz and below)
+	if (channel->modulation == MOD_AM)
+		strcpy(out, "AM");
+	else
+		strcpy(out, channel->bandwidth == BK4819_FILTER_BW_WIDE ? "WFM" : "NFM");
 }
 
 bool CHANNEL_FindNext(uint8_t start_index, int direction, uint8_t *index, RadioChannel_t *channel)

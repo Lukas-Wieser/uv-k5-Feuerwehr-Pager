@@ -268,7 +268,7 @@ uint32_t elapsed = SysTick_GetTicks() - start;
 
 Program channel frequencies and names in CHIRP using the firmware module in
 `tools/chirp/`. The selected channel name appears prominently on the home screen.
-The status bar shows modulation and bandwidth (e.g. `FM 12.5k`) and the current squelch level.
+The status bar shows modulation (`NFM` narrow, `WFM` wide, `AM`), the pager mode (`NP` no pager, `PM` pager mode, `LM` listening mode) and the current squelch level. Holding UP/DOWN on the home screen scrolls quickly through the channels.
 The modulation and bandwidth stored in the channel are applied to the receiver.
 
 ### EEPROM Layout

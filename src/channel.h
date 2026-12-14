@@ -7,7 +7,7 @@
 #define CHANNEL_COUNT 200
 #define CHANNEL_NAME_LENGTH 16
 
-#define CHANNEL_MODE_TEXT_LENGTH 9   // "FM 12.5k" plus terminator
+#define CHANNEL_MODE_TEXT_LENGTH 9   // "NFM", with room for " LM"
 #define CHANNEL_CTCSS_COUNT 50
 
 typedef struct {

@@ -500,7 +500,8 @@ static void HandleKey(KeyEvent_t ev)
         if (gSettingsPager.mode != PAGER_MODE_DISABLED && ALARM_IsScreenVisible()) {
             ScrollAlarmScreen(k == KEY_DOWN);
             sDirty = true;
-        } else if (gSettingsPager.channel_switch && ev.type == KEV_PRESS) {
+        } else if (gSettingsPager.channel_switch) {
+            // held key: KEV_REPEAT every 100 ms scrolls quickly through the channels
             SwitchChannel(k == KEY_UP ? 1 : -1);
             sDirty = true;
         }
@@ -570,6 +571,9 @@ static void DrawStatusLine(void)
         .bandwidth = gSettings.bandwidth,
     };
     CHANNEL_FormatMode(&tuned, mode);
+    // pager mode behind the modulation: NP no pager, PM pager mode, LM listening mode
+    strcat(mode, gSettingsPager.mode == PAGER_MODE_DISABLED ? " NP"
+                 : gSettingsPager.mode == PAGER_MODE_LISTENING ? " LM" : " PM");
     GFX_Text(0, 0, mode);
 
     // right side: "7.84V SQ3", or "LOW BAT SQ3" when the battery is nearly empty
