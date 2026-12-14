@@ -382,8 +382,13 @@ static void HandleKey(KeyEvent_t ev)
         ShowNotice(sLocked ? "KEYS LOCKED" : "KEYS UNLOCKED");
         return;
     }
-    if (sLocked)
+    if (sLocked) {
+        // The one thing the lock lets through: EXIT and PTT silence a running alarm
+        if ((k == KEY_EXIT || k == KEY_PTT) && ev.type == KEV_PRESS
+            && gSettingsPager.mode != PAGER_MODE_DISABLED && ALARM_Silence())
+            sDirty = true;
         return;
+    }
 
     if (sTxPinEntry) {
         if (ev.type == KEV_PRESS)

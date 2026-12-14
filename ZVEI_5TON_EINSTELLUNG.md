@@ -38,7 +38,7 @@ Es können bis zu **16 Folgen** gespeichert werden. Jede Folge hat:
 
 ## Tastensperre und Sendemodus
 
-- **Tastensperre:** **F** (die Taste `#`) lang drücken sperrt alle Tasten einschließlich PTT (`LOCK` im Startbildschirm), erneut lang drücken hebt die Sperre auf. Bei gesperrten Tasten kann auch EXIT einen Alarm nicht stummschalten.
+- **Tastensperre:** **F** (die Taste `#`) lang drücken sperrt alle Tasten einschließlich PTT (`LOCK` im Startbildschirm), erneut lang drücken hebt die Sperre auf. Bei gesperrten Tasten können EXIT und PTT einen laufenden Alarm trotzdem stummschalten (den Alarmbildschirm schließen sie nicht).
 - **Sendemodus:** Die Firmware empfängt nur, solange der Sendemodus aus ist. **\*** lang gedrückt halten und dabei **PTT** drücken, dann die Sende-PIN eingeben (Standard `0000`, ändern mit Menüpunkt **8 – TX PIN**). Im Startbildschirm steht dann `TX-ON`, und PTT sendet, solange sie gehalten wird (statt den Monitor zu öffnen). Dieselbe Tastenfolge schaltet den Sendemodus wieder aus. Er wird nie gespeichert und ist nach jedem Neustart aus.
 - Gesendet wird FM, simplex auf der eingestellten Frequenz, mit der niedrigsten Leistungsstufe der Werkskalibrierung (ohne Kalibrierung wird nicht gesendet), höchstens 60 s am Stück. Erlaubt sind nur 136–174 MHz und 400–470 MHz, sonst erscheint eine Meldung. Ein laufender Alarmton blockiert das Senden (PTT schaltet erst den Alarm stumm).
 - **Am Gerät nicht getestet.** Die Registerfolgen entsprechen der Original-Firmware, ausprobieren konnte ich sie nicht. Sendeleistung und -signal mit geeignetem Messgerät prüfen, und nur dort senden, wo es erlaubt ist.

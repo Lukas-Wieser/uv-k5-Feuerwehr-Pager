@@ -95,7 +95,7 @@ uv-k5-Feuerwehr-Pager/
 - Adjust squelch with the two side keys below PTT (upper increases, lower decreases; SQ0 opens audio continuously)
 
 ### Key Lock and Transmit Mode
-- **Key lock:** a long press of **F** (the `#` key) locks all keys including PTT (`LOCK` on the home screen); another long press unlocks. While locked, EXIT does not silence an alarm either.
+- **Key lock:** a long press of **F** (the `#` key) locks all keys including PTT (`LOCK` on the home screen); another long press unlocks. While locked, EXIT and PTT can still silence a running alarm (but not close the alarm screen).
 - **Transmit mode:** the firmware receives only, unless you switch the transmit mode on. Hold **\*** (long press) and press **PTT** while still holding it, then enter the transmit PIN (default `0000`, change it with menu item **8 - TX PIN**). The home screen shows `TX-ON`, and PTT now transmits while held instead of opening the monitor; the same gesture switches the mode off again. The mode is never stored and is off after every restart.
 - Transmitting: FM, simplex on the tuned channel, lowest power level of the radio's own calibration (no calibration, no transmission), at most 60 s at a time. Only 136-174 MHz and 400-470 MHz are allowed; elsewhere PTT shows a message. A running alarm sound blocks transmitting (PTT silences the alarm first).
 - **Untested on hardware.** The register sequences follow the original firmware, but nothing here could be tried on a radio. Check the output with suitable equipment, and use it only where you are allowed to transmit.
