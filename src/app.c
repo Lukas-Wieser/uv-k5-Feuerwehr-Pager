@@ -41,6 +41,7 @@ static bool     sLowBattery;
 static uint16_t sLowBatteryBeepTicks;
 
 static uint16_t sBacklightTicks;
+static bool     sHomeFArmed;        // F pressed on the home screen, short press opens the FM radio
 static bool     sBacklightAlways;   // display light never times out
 static uint8_t  sRssiTicks;
 static int16_t  sRssi_dBm = -160;
@@ -403,6 +404,7 @@ static void HandleKey(KeyEvent_t ev)
         sStarWindowTicks = 0;
         sMenuShortArmed = false;
         FM_ClearArmed();
+        sHomeFArmed = false;
         ShowNotice(sLocked ? "KEYS LOCKED" : "KEYS UNLOCKED");
         return;
     }
@@ -426,12 +428,18 @@ static void HandleKey(KeyEvent_t ev)
         return;
     }
 
-    // "0" on the home screen opens the FM radio
-    if (!sPagerMenuActive && !FM_IsActive() && k == KEY_0 && ev.type == KEV_PRESS
-        && !RADIO_IsTransmitting() && !ALARM_IsRunning()
-        && !(gSettingsPager.mode != PAGER_MODE_DISABLED && ALARM_IsScreenVisible())) {
-        FM_Start();
-        sDirty = true;
+    // F short press on the home screen opens the FM radio (long press = key lock)
+    if (!sPagerMenuActive && !FM_IsActive() && k == KEY_F) {
+        if (ev.type == KEV_PRESS) {
+            sHomeFArmed = true;
+        } else if (ev.type == KEV_RELEASE && sHomeFArmed) {
+            sHomeFArmed = false;
+            if (!RADIO_IsTransmitting() && !ALARM_IsRunning()
+                && !(gSettingsPager.mode != PAGER_MODE_DISABLED && ALARM_IsScreenVisible())) {
+                FM_Start();
+                sDirty = true;
+            }
+        }
         return;
     }
 

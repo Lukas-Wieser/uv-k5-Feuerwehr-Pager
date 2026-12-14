@@ -25,6 +25,11 @@ static char     sEntry[5];
 static uint8_t  sEntryLen;
 static int8_t   sSeekDir;          // 0 = off, +1 / -1
 static int8_t   sSeekPref = 1;     // direction of the next seek: set by the last UP / DOWN key
+static bool     sListMode;         // list of stored stations instead of the frequency
+static uint8_t  sListSel;          // slot shown selected in the list
+static uint8_t  sListTop;
+static char     sNotice[16];
+static uint8_t  sNoticeTicks;
 static uint8_t  sSeekTicks;
 static uint16_t sSeekSteps;
 static bool     sStarArmed, sMenuArmed, sFArmed;
@@ -68,6 +73,33 @@ static int8_t FindStation(uint16_t f)
         if (sStation[i] == f)
             return (int8_t)i;
     return -1;
+}
+
+static uint8_t StationCount(void)
+{
+    uint8_t n = 0;
+    for (uint8_t i = 0; i < FM_STATION_COUNT; i++)
+        if (sStation[i] != 0)
+            n++;
+    return n;
+}
+
+// Slot of the n-th stored station (0 based), FM_STATION_COUNT if there is none
+static uint8_t NthStation(uint8_t n)
+{
+    for (uint8_t i = 0; i < FM_STATION_COUNT; i++)
+        if (sStation[i] != 0 && n-- == 0)
+            return i;
+    return FM_STATION_COUNT;
+}
+
+static uint8_t StationRank(uint8_t slot)
+{
+    uint8_t rank = 0;
+    for (uint8_t i = 0; i < slot; i++)
+        if (sStation[i] != 0)
+            rank++;
+    return rank;
 }
 
 static void Tune(uint16_t f)
@@ -129,6 +161,7 @@ void FM_Start(void)
     sActive = true;
     sEntryLen = 0;
     sSeekDir = 0;
+    sListMode = false;
     sStarArmed = sMenuArmed = sFArmed = false;
     sMuted = false;
     RADIO_SetFm(true);
@@ -156,6 +189,8 @@ void FM_Tick10ms(void)
 {
     if (!sActive)
         return;
+    if (sNoticeTicks > 0)
+        sNoticeTicks--;
 
     // An alarm always wins: the radio goes off and the pager takes over
     if (ALARM_IsRunning()) {
@@ -188,11 +223,25 @@ void FM_Tick10ms(void)
     }
 }
 
+static void SetNotice(const char *prefix, uint8_t slot)
+{
+    uint8_t n = 0;
+    for (; prefix[n] && n < 10; n++)
+        sNotice[n] = prefix[n];
+    sNotice[n++] = ' ';
+    sNotice[n++] = 'M';
+    sNotice[n++] = (char)('0' + (slot + 1) / 10);
+    sNotice[n++] = (char)('0' + (slot + 1) % 10);
+    sNotice[n] = '\0';
+    sNoticeTicks = 150;
+}
+
 static void ToggleStation(void)
 {
     const int8_t index = FindStation(sFrequency);
     if (index >= 0) {
         sStation[index] = 0;
+        SetNotice("DELETED", (uint8_t)index);
     } else {
         uint8_t free_slot = FM_STATION_COUNT;
         for (uint8_t i = 0; i < FM_STATION_COUNT; i++) {
@@ -201,32 +250,38 @@ static void ToggleStation(void)
                 break;
             }
         }
-        if (free_slot == FM_STATION_COUNT)
-            return;   // list full
+        if (free_slot == FM_STATION_COUNT) {
+            strcpy(sNotice, "LIST FULL");
+            sNoticeTicks = 150;
+            return;
+        }
         sStation[free_slot] = sFrequency;
+        SetNotice("SAVED", free_slot);
     }
     SaveStations();
 }
 
-// Next stored frequency above the current one, wrapping around
-static void NextStation(void)
+static void OpenList(void)
 {
-    uint16_t best = 0, lowest = 0;
-    for (uint8_t i = 0; i < FM_STATION_COUNT; i++) {
-        const uint16_t f = sStation[i];
-        if (f == 0)
-            continue;
-        if (lowest == 0 || f < lowest)
-            lowest = f;
-        if (f > sFrequency && (best == 0 || f < best))
-            best = f;
-    }
-    if (best == 0)
-        best = lowest;
-    if (best != 0) {
-        Tune(best);
-        SaveLastFrequency();
-    }
+    if (StationCount() == 0)
+        return;
+    sListMode = true;
+    const int8_t current = FindStation(sFrequency);
+    sListSel = current >= 0 ? (uint8_t)current : NthStation(0);
+    sListTop = 0;
+}
+
+// Select the station at rank n (wrapping) and tune it
+static void ListMove(int8_t direction)
+{
+    const uint8_t count = StationCount();
+    if (count == 0)
+        return;
+    uint8_t rank = StationRank(sListSel);
+    rank = direction > 0 ? (uint8_t)((rank + 1) % count) : (uint8_t)((rank + count - 1) % count);
+    sListSel = NthStation(rank);
+    Tune(sStation[sListSel]);
+    SaveLastFrequency();
 }
 
 static void EntryKey(uint8_t digit)
@@ -266,7 +321,9 @@ bool FM_HandleKey(KeyEvent_t ev)
     switch (ev.key) {
     case KEY_EXIT:
         if (ev.type == KEV_PRESS) {
-            if (sEntryLen > 0)
+            if (sListMode)
+                sListMode = false;
+            else if (sEntryLen > 0)
                 sEntryLen = 0;
             else
                 FM_Stop();
@@ -278,38 +335,58 @@ bool FM_HandleKey(KeyEvent_t ev)
         if (ev.type == KEV_PRESS || ev.type == KEV_REPEAT) {
             sEntryLen = 0;
             sSeekPref = ev.key == KEY_UP ? 1 : -1;   // the next seek runs in this direction
-            Step(sSeekPref);
-            if (ev.type == KEV_PRESS)
-                SaveLastFrequency();
+            if (sListMode) {
+                ListMove((int8_t)-sSeekPref);   // UP = one up the list
+            } else {
+                Step(sSeekPref);
+                if (ev.type == KEV_PRESS)
+                    SaveLastFrequency();
+            }
         }
         return true;
 
     case KEY_STAR:   // seek in the direction of the last UP / DOWN key
-        if (ev.type == KEV_PRESS)
+        if (ev.type == KEV_PRESS && !sListMode)
             StartSeek(sSeekPref);
         return true;
 
-    case KEY_F:      // short: next stored station (long press locks the keys, handled elsewhere)
+    case KEY_F:      // short: close the list / the radio (long press locks the keys, handled elsewhere)
         if (ev.type == KEV_PRESS)
             sFArmed = true;
         else if (ev.type == KEV_RELEASE && sFArmed) {
             sFArmed = false;
-            NextStation();
+            if (sListMode)
+                sListMode = false;
+            else
+                FM_Stop();
         }
         return true;
 
-    case KEY_MENU:   // short: store or delete the station, long: settings menu
+    case KEY_MENU:   // short: station list, long: store / delete (the radio has no settings menu)
         if (ev.type == KEV_PRESS) {
             sMenuArmed = true;
-            return true;
-        }
-        if (ev.type == KEV_LONG) {
+        } else if (ev.type == KEV_LONG && sMenuArmed) {
             sMenuArmed = false;
-            return false;
-        }
-        if (ev.type == KEV_RELEASE && sMenuArmed) {
+            if (sListMode) {
+                // delete the selected station, select the next one
+                const uint8_t rank = StationRank(sListSel);
+                SetNotice("DELETED", sListSel);
+                sStation[sListSel] = 0;
+                SaveStations();
+                const uint8_t count = StationCount();
+                if (count == 0)
+                    sListMode = false;
+                else
+                    sListSel = NthStation(rank < count ? rank : 0);
+            } else {
+                ToggleStation();
+            }
+        } else if (ev.type == KEV_RELEASE && sMenuArmed) {
             sMenuArmed = false;
-            ToggleStation();
+            if (sListMode)
+                sListMode = false;
+            else
+                OpenList();
         }
         return true;
 
@@ -317,7 +394,7 @@ bool FM_HandleKey(KeyEvent_t ev)
         break;
     }
 
-    if (k <= 9 && ev.type == KEV_PRESS) {
+    if (k <= 9 && ev.type == KEV_PRESS && !sListMode) {
         EntryKey(k);
         return true;
     }
@@ -341,9 +418,45 @@ static void FormatFrequency(uint16_t f, char *out)
     out[n] = '\0';
 }
 
+static void DrawList(void)
+{
+    GFX_Text(0, 0, "STATIONS");
+    GFX_TextRight(LCD_WIDTH, 0, "hold=Del");
+
+    const uint8_t rank = StationRank(sListSel);
+    if (rank < sListTop)
+        sListTop = rank;
+    else if (rank >= sListTop + 7)
+        sListTop = (uint8_t)(rank - 6);
+
+    for (uint8_t row = 0; row < 7; row++) {
+        const uint8_t slot = NthStation((uint8_t)(sListTop + row));
+        if (slot == FM_STATION_COUNT)
+            break;
+        char line[24];
+        uint8_t m = 0;
+        line[m++] = 'M';
+        AppendDigit(line, &m, (uint8_t)((slot + 1) / 10));
+        AppendDigit(line, &m, (uint8_t)((slot + 1) % 10));
+        line[m++] = ' ';
+        line[m] = '\0';
+        char f[8];
+        FormatFrequency(sStation[slot], f);
+        strcat(line, f);
+        strcat(line, " MHz");
+        GFX_Text(0, (uint8_t)(1 + row), line);
+        if (slot == sListSel)
+            GFX_InvertPage((uint8_t)(1 + row), 0, LCD_WIDTH - 1);
+    }
+}
+
 void FM_Draw(void)
 {
     GFX_Clear();
+    if (sListMode) {
+        DrawList();
+        return;
+    }
     GFX_Text(0, 0, "FM RADIO");
     const int8_t index = FindStation(sFrequency);
     GFX_HLine(0, LCD_WIDTH - 1, 9);
@@ -369,10 +482,8 @@ void FM_Draw(void)
         AppendDigit(slot, &m, (uint8_t)((index + 1) % 10));
         slot[m] = '\0';
         GFX_Text(0, 4, slot);
-        GFX_TextRight(LCD_WIDTH, 4, "MENU=Del");
     } else {
         GFX_Text(0, 4, "not stored");
-        GFX_TextRight(LCD_WIDTH, 4, "MENU=Save");
     }
 
     if (sSeekDir != 0) {
@@ -386,6 +497,6 @@ void FM_Draw(void)
         GFX_HLine(30, 30 + width, 42);
         GFX_HLine(30, 30 + width, 43);
     }
-    GFX_Text(0, 6, sSeekPref > 0 ? "*=Seek UP  #=Next" : "*=Seek DN  #=Next");
-    GFX_Text(0, 7, "EXIT=Off");
+    GFX_Text(0, 6, sSeekPref > 0 ? "*=Seek UP  F=Off" : "*=Seek DN  F=Off");
+    GFX_Text(0, 7, sNoticeTicks > 0 ? sNotice : "MENU:List hold:Add");
 }
