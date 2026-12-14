@@ -744,6 +744,43 @@ void BK4819_DisableVox(void)
     BK4819_WriteRegister(BK4819_REG_31, Value & 0xFFFB);
 }
 
+void BK4819_PrepareTransmit(void)
+{
+    // ExitBypass: AF muted, original register value
+    BK4819_SetAF(BK4819_AF_MUTE);
+    BK4819_WriteRegister(BK4819_REG_7E, 0x302E);
+    // ExitTxMute
+    BK4819_WriteRegister(BK4819_REG_50, 0x3B20);
+    // TX on: DSP/XTAL/band gap on, TX link with mic ADC and TX DSP
+    BK4819_WriteRegister(BK4819_REG_37, 0x1D0F);
+    BK4819_WriteRegister(BK4819_REG_52, 0x028F);
+    BK4819_WriteRegister(BK4819_REG_30, 0x0000);
+    BK4819_WriteRegister(BK4819_REG_30, 0xC1FE);
+}
+
+void BK4819_SetupPowerAmplifier(uint8_t bias, uint32_t frequency)
+{
+    // REG_36 <15:8> PA bias, <7> enable, <5:0> gain; the original firmware uses
+    // 0x08 below 280 MHz and 0x22 above
+    const uint8_t gain = frequency < 28000000 ? 0x08 : 0x22;
+    BK4819_WriteRegister(BK4819_REG_36, (uint16_t)(((uint16_t)bias << 8) | 0x80u | gain));
+}
+
+void BK4819_SetMicGain(uint8_t tuning)
+{
+    BK4819_WriteRegister(BK4819_REG_7D, 0xE940 | (tuning & 0x1F));
+}
+
+void BK4819_EnterTxMute(void)
+{
+    BK4819_WriteRegister(BK4819_REG_50, 0xBB20);
+}
+
+void BK4819_ExitSubAu(void)
+{
+    BK4819_WriteRegister(BK4819_REG_51, 0x0000);
+}
+
 void BK4819_Sleep(void)
 {
     BK4819_WriteRegister(BK4819_REG_30, 0);

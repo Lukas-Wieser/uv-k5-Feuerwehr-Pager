@@ -55,6 +55,32 @@ static bool     sBlinkOff;        // true in the dark/inverted phase
 static bool sPagerMenuActive = false;
 static bool sMenuShortArmed;   // MENU went down and no long press happened yet
 
+// Key lock: a long press of F locks all keys including PTT, another one unlocks.
+static bool sLocked;
+
+// Transmit mode: hold * (long) and press PTT; after the transmit PIN PTT transmits instead of
+// opening the monitor. The mode is never stored, so it is off again after a restart.
+#define TX_STAR_WINDOW_TICKS 3     // PTT must follow the release of "*" within 30 ms
+static bool    sTxMode;
+static bool    sTxPinEntry;
+static uint8_t sTxPinDigits[4];
+static uint8_t sTxPinCount;
+static bool    sStarLong;          // "*" held long, still down
+static uint8_t sStarWindowTicks;   // "*" was released this moment (PTT takes over the key scan)
+static bool    sLastTx;
+
+// Short message on the home screen
+#define NOTICE_TICKS 200
+static const char *sNotice;
+static uint8_t     sNoticeTicks;
+
+static void ShowNotice(const char *text)
+{
+    sNotice = text;
+    sNoticeTicks = NOTICE_TICKS;
+    sDirty = true;
+}
+
 // Alarm screen list, newest alarm first: running/unacknowledged alarms, then the
 // history of dismissed ones. A separator line sits between the two groups and wherever
 // two neighbouring alarms are more than ALARM_GAP_S apart.
@@ -218,6 +244,8 @@ static bool    sReminderLed;
 
 static void UpdateReminder(void)
 {
+    if (RADIO_IsTransmitting())
+        return;   // the red LED shows the transmission
     const bool pending = gSettingsPager.mode != PAGER_MODE_DISABLED && ALARM_HasPending();
     bool led = false;
 
@@ -258,6 +286,7 @@ static void UpdateLowBattery(void)
     }
     // Never over an alarm, a menu preview or a busy channel
     if (ALARM_IsRunning() || AUDIO_IsPlaying() || sPagerMenuActive || RADIO_IsSleeping()
+        || RADIO_IsTransmitting()
         || RADIO_IsMonitoring() || sRssi_dBm >= LOW_BAT_QUIET_DBM)
         return;
     AUDIO_PlayTone(LOW_BAT_BEEP_HZ, LOW_BAT_BEEP_MS);
@@ -309,9 +338,69 @@ static void SwitchChannel(int direction)
     }
 }
 
+static void HandleTxPinKey(KEY_Code_t k)
+{
+    if (k <= KEY_9) {   // KEY_0 is the first key code
+        sTxPinDigits[sTxPinCount++] = (uint8_t)(k - KEY_0);
+        if (sTxPinCount >= 4) {
+            sTxPinEntry = false;
+            if (SETTINGS_CheckTxPin(sTxPinDigits)) {
+                sTxMode = true;
+                ShowNotice("TX MODE ON");
+            } else {
+                ShowNotice("WRONG PIN");
+            }
+            memset(sTxPinDigits, 0, sizeof(sTxPinDigits));
+        }
+    } else if (k == KEY_DOWN && sTxPinCount > 0) {
+        sTxPinCount--;
+    } else if (k == KEY_EXIT) {
+        sTxPinEntry = false;
+    }
+    sDirty = true;
+}
+
 static void HandleKey(KeyEvent_t ev)
 {
     const KEY_Code_t k = ev.key;
+
+    // The release of PTT always ends a transmission or the monitor, even with the keys locked
+    if (k == KEY_PTT && ev.type == KEV_RELEASE) {
+        RADIO_TxStop();   // also lifts the block after the 60 s limit
+        RADIO_SetMonitor(false);
+        sDirty = true;
+        return;
+    }
+
+    // F long: lock / unlock (not inside the pager menu, where F types the R tone)
+    if (!sPagerMenuActive && k == KEY_F && ev.type == KEV_LONG && !RADIO_IsTransmitting()) {
+        sLocked = !sLocked;
+        sTxPinEntry = false;
+        sStarLong = false;
+        sStarWindowTicks = 0;
+        sMenuShortArmed = false;
+        ShowNotice(sLocked ? "KEYS LOCKED" : "KEYS UNLOCKED");
+        return;
+    }
+    if (sLocked)
+        return;
+
+    if (sTxPinEntry) {
+        if (ev.type == KEV_PRESS)
+            HandleTxPinKey(k);
+        return;
+    }
+
+    // "*" held long, then PTT: switch the transmit mode on (PIN) or off
+    if (!sPagerMenuActive && k == KEY_STAR) {
+        if (ev.type == KEV_LONG) {
+            sStarLong = true;
+        } else if (ev.type == KEV_RELEASE) {
+            if (sStarLong)
+                sStarWindowTicks = TX_STAR_WINDOW_TICKS;
+            sStarLong = false;
+        }
+    }
 
     // MENU: a long press opens the pager menu, a short press (seen on release) opens the
     // alarm screen
@@ -394,14 +483,34 @@ static void HandleKey(KeyEvent_t ev)
 
     if (k == KEY_PTT) {
         if (ev.type == KEV_PRESS) {
+            if (sStarWindowTicks > 0) {
+                sStarWindowTicks = 0;
+                if (sTxMode) {
+                    sTxMode = false;
+                    ShowNotice("TX MODE OFF");
+                } else {
+                    sTxPinEntry = true;
+                    sTxPinCount = 0;
+                }
+                sDirty = true;
+                return;
+            }
             // In pager mode, PTT silences a running alarm; it never closes the alarm screen
             if (gSettingsPager.mode != PAGER_MODE_DISABLED && ALARM_Silence()) {
                 sDirty = true;
                 return;
             }
-            RADIO_SetMonitor(true);
+            if (sTxMode) {
+                switch (RADIO_TxStart()) {
+                case RADIO_TX_OK:                break;
+                case RADIO_TX_BAD_FREQUENCY:     ShowNotice("NO TX ON THIS QRG"); break;
+                case RADIO_TX_NO_CALIBRATION:    ShowNotice("NO TX CALIBRATION"); break;
+                default:                         ShowNotice("TX BLOCKED"); break;
+                }
+            } else {
+                RADIO_SetMonitor(true);
+            }
         }
-        if (ev.type == KEV_RELEASE) RADIO_SetMonitor(false);
         sDirty = true;
         return;
     }
@@ -486,10 +595,40 @@ static void DrawChannelHome(void)
                  4, frequency);
     }
 
-    if (RADIO_IsMonitoring())
+    if (RADIO_IsTransmitting())
+        GFX_TextRight(LCD_WIDTH, 5, "TX");
+    else if (RADIO_IsMonitoring())
         GFX_TextRight(LCD_WIDTH, 5, "MON");
     else if (RADIO_IsAudioOpen())
         GFX_TextRight(LCD_WIDTH, 5, "RX");
+
+    char flags[12];
+    flags[0] = '\0';
+    if (sLocked)
+        strcpy(flags, "LOCK");
+    if (sTxMode)
+        strcat(flags, sLocked ? " TX-ON" : "TX-ON");
+    if (flags[0])
+        GFX_Text(0, 5, flags);
+
+    if (sNoticeTicks) {
+        const uint8_t width = GFX_TextWidth(sNotice);
+        GFX_Text(width < LCD_WIDTH ? (LCD_WIDTH - width) / 2 : 0, 6, sNotice);
+    }
+}
+
+static void DrawTxPin(void)
+{
+    char progress[5] = "____";
+
+    GFX_Clear();
+    GFX_Text(0, 0, "TX MODE");
+    GFX_Text(0, 2, "Transmit PIN:");
+    for (uint8_t i = 0; i < sTxPinCount; i++)
+        progress[i] = '*';
+    GFX_Text(0, 3, progress);
+    GFX_Text(0, 6, "DOWN=Back");
+    GFX_Text(0, 7, "EXIT=Cancel");
 }
 
 static void DrawRssi(void)
@@ -580,6 +719,12 @@ static void DrawAlarmScreen(void)
 
 static void Render(void)
 {
+    if (sTxPinEntry) {
+        DrawTxPin();
+        Blit();
+        return;
+    }
+
     if (sPagerMenuActive) {
         MENU_PAGER_Draw();
         Blit();
@@ -633,6 +778,11 @@ void APP_Tick10ms(void)
             WakeBacklight();
         HandleKey(ev);
     }
+
+    if (sStarWindowTicks > 0)
+        sStarWindowTicks--;
+    if (sNoticeTicks > 0 && --sNoticeTicks == 0)
+        sDirty = true;
 
     CONSOLE_Poll();
     // The receiver may only nap while nobody looks at or operates the device
@@ -695,6 +845,13 @@ void APP_Tick10ms(void)
     if (RADIO_IsAudioOpen() != lastAudio) {
         lastAudio = RADIO_IsAudioOpen();
         sDirty = true;
+    }
+
+    if (RADIO_IsTransmitting() != sLastTx) {
+        sLastTx = RADIO_IsTransmitting();
+        sDirty = true;
+        if (!sLastTx && BOARD_IsPttPressed())
+            ShowNotice("TX TIME LIMIT");
     }
 
     UpdateLowBattery();

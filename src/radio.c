@@ -63,6 +63,17 @@ static bool    sPsSleeping;
 static uint8_t sPsTicks;         // ticks in the current phase
 static uint8_t sPsHold;
 static int16_t sLastRssi_dBm = -160;
+
+// Transmit state (see "Transmit" below)
+#define TX_CAL_BASE        0x1ED0
+#define TX_MIC_CAL_BASE    0x1F80   // microphone tuning per sensitivity level
+#define TX_MIC_LEVEL       4        // default level of the original firmware
+#define TX_MAX_TICKS       6000     // 60 s, then the transmission is cut
+
+static bool     sTx;
+static bool     sTxBlocked;         // timeout hit: no new transmission before PTT was released
+static uint16_t sTxTicks;
+static void TxEnd(void);
 bool RADIO_IsValidFrequency(uint32_t f)
 {
     return (f >= FREQ_MIN && f < FREQ_GAP_LOWER) || (f >= FREQ_GAP_UPPER && f <= FREQ_MAX);
@@ -267,6 +278,14 @@ void RADIO_Init(void)
 
 void RADIO_Poll(void)
 {
+    if (sTx) {
+        if (++sTxTicks >= TX_MAX_TICKS) {
+            sTxBlocked = true;   // until RADIO_TxStop() at the release of PTT
+            TxEnd();
+        }
+        return;
+    }
+
     if (sPsSleeping) {
         // The chip does not answer register reads while it sleeps
         if (!PowerSaveEligible() || ++sPsTicks >= PS_SLEEP_TICKS)
@@ -309,6 +328,112 @@ void RADIO_Poll(void)
         PowerSaveSleep();
 }
 
+// ---- Transmit ------------------------------------------------------------------------
+//
+// Simplex on the tuned frequency, FM, lowest power level. The radio's calibration (EEPROM
+// 0x1ED0: 16 bytes per band, three bytes per power level for the lower, middle and upper
+// end of the band) sets the PA bias; without calibration there is no transmission.
+// Allowed: 136-174 MHz and 400-470 MHz, the TX ranges of the original firmware.
+
+bool RADIO_IsTxFrequency(uint32_t f)
+{
+    return (f >= 13600000u && f <= 17399990u) || (f >= 40000000u && f <= 46999990u);
+}
+
+// Linear interpolation of the three calibration points of the band, 0 = not calibrated
+static uint8_t TxBias(uint32_t f)
+{
+    const bool vhf = f < 40000000u;
+    const uint32_t lower  = vhf ? 13600000u : 40000000u;
+    const uint32_t middle = vhf ? 15000000u : 43500000u;
+    const uint32_t upper  = vhf ? 17399990u : 46999990u;
+    uint8_t cal[3];
+
+    EEPROM_ReadBuffer(TX_CAL_BASE + (vhf ? 2 : 5) * 0x10, cal, sizeof(cal));   // power level low
+    if ((cal[0] == 0 && cal[1] == 0 && cal[2] == 0)
+        || (cal[0] == 0xFF && cal[1] == 0xFF && cal[2] == 0xFF)) {
+        return 0;
+    }
+
+    int32_t bias;
+    if (f <= lower) {
+        bias = cal[0];
+    } else if (f >= upper) {
+        bias = cal[2];
+    } else if (f <= middle) {
+        bias = cal[0] + ((int32_t)cal[1] - cal[0]) * (int32_t)(f - lower) / (int32_t)(middle - lower);
+    } else {
+        bias = cal[1] + ((int32_t)cal[2] - cal[1]) * (int32_t)(f - middle) / (int32_t)(upper - middle);
+    }
+    return (uint8_t)(bias < 0 ? 0 : (bias > 255 ? 255 : bias));
+}
+
+bool RADIO_IsTransmitting(void)
+{
+    return sTx;
+}
+
+static void TxEnd(void)
+{
+    BK4819_EnterTxMute();
+    BK4819_WriteRegister(BK4819_REG_36, 0x0022);   // PA bias off, as after BK4819_Init
+    BK4819_ToggleGpioOut(BK4819_GPIO1_PIN29_PA_ENABLE, false);
+    BK4819_ToggleGpioOut(BK4819_GPIO5_PIN1_RED, false);
+    sTx = false;
+    sTxTicks = 0;
+    RADIO_Apply();   // complete receiver set-up again
+}
+
+RadioTxResult_t RADIO_TxStart(void)
+{
+    const uint32_t f = gSettings.frequency;
+
+    if (sTx)
+        return RADIO_TX_OK;
+    if (sTxBlocked)
+        return RADIO_TX_BLOCKED;
+    if (!RADIO_IsTxFrequency(f))
+        return RADIO_TX_BAD_FREQUENCY;
+    if (AUDIO_IsPlaying() || ALARM_IsRunning())
+        return RADIO_TX_BLOCKED;
+    const uint8_t bias = TxBias(f);
+    if (bias == 0)
+        return RADIO_TX_NO_CALIBRATION;
+
+    uint8_t mic = 15;
+    EEPROM_ReadBuffer(TX_MIC_CAL_BASE + TX_MIC_LEVEL, &mic, 1);
+    if (mic > 31)
+        mic = 15;
+
+    PowerSaveWake();
+    SetAudio(false);
+    sMonitor = false;
+
+    BK4819_ToggleGpioOut(BK4819_GPIO0_PIN28_RX_ENABLE, false);
+    BK4819_SetFrequency(f);
+    BK4819_PrepareTransmit();
+    SYSTEM_DelayMs(10);
+    BK4819_PickRXFilterPathBasedOnFrequency(f);
+    BK4819_ToggleGpioOut(BK4819_GPIO1_PIN29_PA_ENABLE, true);
+    SYSTEM_DelayMs(5);
+    BK4819_SetupPowerAmplifier(bias, f);
+    SYSTEM_DelayMs(10);
+    BK4819_ExitSubAu();
+    BK4819_SetMicGain(mic);
+    BK4819_ToggleGpioOut(BK4819_GPIO5_PIN1_RED, true);
+
+    sTx = true;
+    sTxTicks = 0;
+    return RADIO_TX_OK;
+}
+
+void RADIO_TxStop(void)
+{
+    if (sTx)
+        TxEnd();
+    sTxBlocked = false;
+}
+
 void RADIO_SetMonitor(bool on)
 {
     PowerSaveWake();
@@ -323,7 +448,7 @@ bool RADIO_IsSquelchOpen(void) { return sSquelchOpen; }
 
 int16_t RADIO_GetRSSI_dBm(void)
 {
-    if (!sPsSleeping)
+    if (!sPsSleeping && !sTx)
         sLastRssi_dBm = BK4819_GetRSSI_dBm();
     return sLastRssi_dBm;
 }

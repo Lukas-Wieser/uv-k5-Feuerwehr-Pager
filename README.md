@@ -94,6 +94,12 @@ uv-k5-Feuerwehr-Pager/
 - ZVEI detection still active in background
 - Adjust squelch with the two side keys below PTT (upper increases, lower decreases; SQ0 opens audio continuously)
 
+### Key Lock and Transmit Mode
+- **Key lock:** a long press of **F** (the `#` key) locks all keys including PTT (`LOCK` on the home screen); another long press unlocks. While locked, EXIT does not silence an alarm either.
+- **Transmit mode:** the firmware receives only, unless you switch the transmit mode on. Hold **\*** (long press) and press **PTT** while still holding it, then enter the transmit PIN (default `0000`, change it with menu item **8 - TX PIN**). The home screen shows `TX-ON`, and PTT now transmits while held instead of opening the monitor; the same gesture switches the mode off again. The mode is never stored and is off after every restart.
+- Transmitting: FM, simplex on the tuned channel, lowest power level of the radio's own calibration (no calibration, no transmission), at most 60 s at a time. Only 136-174 MHz and 400-470 MHz are allowed; elsewhere PTT shows a message. A running alarm sound blocks transmitting (PTT silences the alarm first).
+- **Untested on hardware.** The register sequences follow the original firmware, but nothing here could be tried on a radio. Check the output with suitable equipment, and use it only where you are allowed to transmit.
+
 ### Admin Mode (via Long-press MENU)
 - PIN-protected configuration menu
 - Default PIN: `1234` (**change it in the menu before real use** - the default is public)
@@ -254,6 +260,7 @@ uint32_t elapsed = SysTick_GetTicks() - start;
    - **5 - Alarm start:** UP/DOWN switches between *Squelch closed* (default: the loud alarm starts once the squelch has been closed for 1 s, i.e. nobody is talking on the channel; needs squelch level > 0; starts after 60 s at the latest) and *After 7s quiet* (starts after 7 s without a further sequence)
    - **6 - UP/DN channel:** UP/DOWN switches whether the UP/DOWN keys change the channel on the home screen (default: off)
    - **7 - RX power save:** *experimental, untested on hardware*, default off. With the display dark in Standard mode the BK4819 sleeps 200 ms and listens 80 ms; a carrier above -97 dBm keeps it awake until it has been gone for 2 s. A transmission that starts during a sleep phase loses at most its first ~250 ms, so the usual second ID is still received, but a sequence that is sent only once and starts right with the tones can be missed. Test with your own alarm before relying on it
+   - **8 - TX PIN:** enter a new four-digit transmit PIN (default `0000`); DOWN deletes the last digit
    - **EXIT:** Return to the home screen
 
 Program channel frequencies and names in CHIRP using the firmware module in

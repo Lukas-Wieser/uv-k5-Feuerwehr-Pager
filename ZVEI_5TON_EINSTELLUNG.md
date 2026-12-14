@@ -36,6 +36,13 @@ Es können bis zu **16 Folgen** gespeichert werden. Jede Folge hat:
 - Menüpunkt **6 – UP/DN channel** (Standard: aus): Ist er eingeschaltet, wechseln **UP/DOWN** im Startbildschirm den Kanal.
 - Menüpunkt **7 – RX power save** (Standard: aus, *experimentell, am Gerät nicht getestet*): Im Standardmodus schläft der BK4819 bei dunklem Display 200 ms und hört dann 80 ms. Ein Träger über -97 dBm hält ihn wach, bis er 2 s lang weg war. Beginnt eine Sendung in einer Schlafphase, gehen höchstens die ersten ca. 250 ms verloren. Die meist doppelt gesendete Kennung kommt trotzdem an, eine nur einmal gesendete Folge, die sofort mit den Tönen beginnt, kann aber verpasst werden. Vor dem Einsatz mit der eigenen Alarmierung testen.
 
+## Tastensperre und Sendemodus
+
+- **Tastensperre:** **F** (die Taste `#`) lang drücken sperrt alle Tasten einschließlich PTT (`LOCK` im Startbildschirm), erneut lang drücken hebt die Sperre auf. Bei gesperrten Tasten kann auch EXIT einen Alarm nicht stummschalten.
+- **Sendemodus:** Die Firmware empfängt nur, solange der Sendemodus aus ist. **\*** lang gedrückt halten und dabei **PTT** drücken, dann die Sende-PIN eingeben (Standard `0000`, ändern mit Menüpunkt **8 – TX PIN**). Im Startbildschirm steht dann `TX-ON`, und PTT sendet, solange sie gehalten wird (statt den Monitor zu öffnen). Dieselbe Tastenfolge schaltet den Sendemodus wieder aus. Er wird nie gespeichert und ist nach jedem Neustart aus.
+- Gesendet wird FM, simplex auf der eingestellten Frequenz, mit der niedrigsten Leistungsstufe der Werkskalibrierung (ohne Kalibrierung wird nicht gesendet), höchstens 60 s am Stück. Erlaubt sind nur 136–174 MHz und 400–470 MHz, sonst erscheint eine Meldung. Ein laufender Alarmton blockiert das Senden (PTT schaltet erst den Alarm stumm).
+- **Am Gerät nicht getestet.** Die Registerfolgen entsprechen der Original-Firmware, ausprobieren konnte ich sie nicht. Sendeleistung und -signal mit geeignetem Messgerät prüfen, und nur dort senden, wo es erlaubt ist.
+
 ## Standardwerte
 
 Folge 1: Code `30108`, Name `ALARM`, Woop, 30 s, aktiv. Alle anderen Folgen sind leer.

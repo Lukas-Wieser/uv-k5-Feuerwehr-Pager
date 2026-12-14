@@ -232,7 +232,7 @@ static void UpdateSound(void)
 			best = &sEvents[i];
 		}
 	}
-	if (!best || sHoldoffTicks > 0) {
+	if (!best || sHoldoffTicks > 0 || RADIO_IsTransmitting()) {
 		return;   // the receiver is deaf while a sound plays, so keep listening first
 	}
 	sSoundId = best->id;
@@ -258,7 +258,8 @@ static void UpdateListening(void)
 	}
 
 	// the window lasts at least its time and as long as a new sequence holds the sound off
-	if (sSoundTicks >= ALARM_LISTEN_WINDOW_MS / 10 && sHoldoffTicks == 0) {
+	if (sSoundTicks >= ALARM_LISTEN_WINDOW_MS / 10 && sHoldoffTicks == 0
+		&& !RADIO_IsTransmitting()) {
 		const AlarmEvent_t *current = FindEvent(sSoundId);
 		sListening = false;
 		sSoundTicks = 0;

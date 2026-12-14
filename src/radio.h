@@ -23,6 +23,20 @@ bool RADIO_IsSquelchOpen(void);   // RSSI squelch state; always true when the sq
 void RADIO_RestoreAudio(void);   // re-apply AF path and amplifier after a tone ended
 bool RADIO_IsMonitoring(void);
 
+// Transmit (lowest power, only 136-174 and 400-470 MHz, at most 60 s at a time). The caller
+// decides when it is allowed (TX mode and PIN, see app.c).
+typedef enum {
+    RADIO_TX_OK,
+    RADIO_TX_BLOCKED,          // alarm sound, time limit hit, ...
+    RADIO_TX_BAD_FREQUENCY,    // the tuned channel is outside the TX bands
+    RADIO_TX_NO_CALIBRATION,   // no power calibration in the EEPROM
+} RadioTxResult_t;
+
+bool RADIO_IsTxFrequency(uint32_t f);
+RadioTxResult_t RADIO_TxStart(void);
+void RADIO_TxStop(void);          // also at the release of PTT after a time limit
+bool RADIO_IsTransmitting(void);
+
 int16_t RADIO_GetRSSI_dBm(void);   // last value while the receiver sleeps
 
 // Receiver power saving (setting "RX power save"): the application allows it while nobody

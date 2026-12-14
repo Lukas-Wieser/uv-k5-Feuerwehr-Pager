@@ -22,6 +22,7 @@ typedef enum {
 	MENU_PAGER_ALARM_START,    // when loud alarms may start
 	MENU_PAGER_CHANNEL_KEYS,   // UP/DOWN change the channel on the home screen
 	MENU_PAGER_POWER_SAVE,     // receiver sleep between listening windows
+	MENU_PAGER_TX_PIN,         // new transmit PIN
 } MenuPagerState_t;
 
 // Initialize pager menu system

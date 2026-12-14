@@ -84,6 +84,13 @@ bool     BK4819_CompanderEnabled(void);
 void     BK4819_SetCompander(const unsigned int mode);
 void     BK4819_DisableVox(void);
 
+// Transmit path. Register sequences as the original Quansheng/DualTachyon firmware uses them.
+void     BK4819_PrepareTransmit(void);   // mic path and TX link on, TX unmuted
+void     BK4819_SetupPowerAmplifier(uint8_t bias, uint32_t frequency);   // bias 0 = off
+void     BK4819_SetMicGain(uint8_t tuning);   // 0..31
+void     BK4819_EnterTxMute(void);
+void     BK4819_ExitSubAu(void);         // no CTCSS/DCS
+
 void     BK4819_Sleep(void);
 void     BK4819_Idle(void);
 

@@ -431,6 +431,10 @@ bool MENU_PAGER_HandleKey(char key)
 			} else if (key == '7') {
 				sMenuContext.state = MENU_PAGER_POWER_SAVE;
 				return true;
+			} else if (key == '8') {
+				sMenuContext.pin_index = 0;
+				sMenuContext.state = MENU_PAGER_TX_PIN;
+				return true;
 			} else if (key == '\x1B') {  // Escape - exit menu
 				sMenuContext.state = MENU_PAGER_IDLE;
 				sMenuContext.pin_authenticated = false;
@@ -515,6 +519,27 @@ bool MENU_PAGER_HandleKey(char key)
 					gSettingsPager.channel_switch = key == '1' ? 1 : 0;
 				}
 				SETTINGS_PAGER_Save();
+				return true;
+			}
+			break;
+
+		case MENU_PAGER_TX_PIN:
+			if (key == '\x1B') {
+				sMenuContext.pin_index = 0;
+				sMenuContext.state = MENU_PAGER_MAIN;
+				return true;
+			}
+			if (key >= '0' && key <= '9') {
+				sMenuContext.pin_entry[sMenuContext.pin_index++] = (uint8_t)(key - '0');
+				if (sMenuContext.pin_index >= 4) {
+					SETTINGS_SetTxPin(sMenuContext.pin_entry);
+					sMenuContext.pin_index = 0;
+					sMenuContext.state = MENU_PAGER_MAIN;
+				}
+				return true;
+			}
+			if ((key == '-') && sMenuContext.pin_index > 0) {   // DOWN = backspace
+				sMenuContext.pin_index--;
 				return true;
 			}
 			break;
@@ -717,15 +742,15 @@ void MENU_PAGER_Draw(void)
 			break;
 
 		case MENU_PAGER_MAIN:
-			GFX_Text(0, 0, "PAGER");
+			GFX_Text(0, 0, "1-Mode");
 			GFX_TextRight(LCD_WIDTH, 0, "EXIT=Close");
-			GFX_Text(0, 1, "1-Mode");
-			GFX_Text(0, 2, "2-Sequences");
-			GFX_Text(0, 3, "3-Channel");
-			GFX_Text(0, 4, gSettingsPager.admin_pin.enabled ? "4-PIN (ON)" : "4-PIN (OFF)");
-			GFX_Text(0, 5, "5-Alarm start");
-			GFX_Text(0, 6, "6-UP/DN channel");
-			GFX_Text(0, 7, "7-RX power save");
+			GFX_Text(0, 1, "2-Sequences");
+			GFX_Text(0, 2, "3-Channel");
+			GFX_Text(0, 3, gSettingsPager.admin_pin.enabled ? "4-PIN (ON)" : "4-PIN (OFF)");
+			GFX_Text(0, 4, "5-Alarm start");
+			GFX_Text(0, 5, "6-UP/DN channel");
+			GFX_Text(0, 6, "7-RX power save");
+			GFX_Text(0, 7, "8-TX PIN");
 			break;
 
 		case MENU_PAGER_MODE_SELECT:
@@ -762,6 +787,20 @@ void MENU_PAGER_Draw(void)
 			GFX_Text(0, 6, "UP/DN=Change");
 			GFX_Text(0, 7, "EXIT=Back");
 			break;
+
+		case MENU_PAGER_TX_PIN: {
+			char progress[5] = "____";
+			for (uint8_t i = 0; i < sMenuContext.pin_index; i++) {
+				progress[i] = '0' + sMenuContext.pin_entry[i];
+			}
+			GFX_Text(0, 0, "TX PIN");
+			GFX_Text(0, 1, "New transmit PIN:");
+			GFX_Text(0, 2, progress);
+			GFX_Text(0, 4, "Default 0000");
+			GFX_Text(0, 6, "DOWN=Back");
+			GFX_Text(0, 7, "EXIT=Cancel");
+			break;
+		}
 
 		case MENU_PAGER_POWER_SAVE:
 			GFX_Text(0, 0, "RX POWER SAVE");
