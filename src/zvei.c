@@ -150,15 +150,16 @@ bool ZVEI_CodeFromDigits(const char digits[5], ZVEI_Code_t *out_code)
 
 void ZVEI_CodeFromValues(const uint8_t values[5], ZVEI_Code_t *out_code)
 {
-    // A digit that repeats the previous tone is sent as the R tone (ZVEI rule),
-    // e.g. 30112 goes out as 301R2.
+    // A digit that repeats the previously sent tone is sent as the R tone (ZVEI
+    // rule), e.g. 30112 goes out as 301R2 and 30111 as 301R1: the comparison is
+    // against the tone actually sent, so two R tones never follow each other.
     uint16_t tones[5];
     uint8_t previous = 0xFF;
 
     for (uint8_t i = 0; i < 5; i++) {
         const uint8_t sent = values[i] == previous ? 10 : values[i];
         tones[i] = ZVEI_DigitToFrequency(sent);
-        previous = values[i];
+        previous = sent;
     }
 
     out_code->tone1 = tones[0];

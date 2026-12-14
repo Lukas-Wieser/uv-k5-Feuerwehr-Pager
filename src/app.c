@@ -27,6 +27,19 @@
 #define RSSI_TICKS          10    // 100 ms
 #define BATTERY_TICKS       50    // sample every 500 ms
 
+// Low battery warning for the 2S Li-ion pack: the status line shows LOW BAT and a short
+// beep repeats. Hysteresis keeps the warning from flickering when the voltage sags under
+// load. The beep is kept short and only sounds while the channel is quiet, because the
+// receiver is deaf while a tone plays.
+#define LOW_BAT_ON_10MV     680   // 6.80 V = about 3.40 V per cell
+#define LOW_BAT_OFF_10MV    700   // 7.00 V
+#define LOW_BAT_BEEP_TICKS  30000 // every 5 minutes
+#define LOW_BAT_BEEP_HZ     880
+#define LOW_BAT_BEEP_MS     150
+#define LOW_BAT_QUIET_DBM   (-100) // beep only below this RSSI (channel free)
+static bool     sLowBattery;
+static uint16_t sLowBatteryBeepTicks;
+
 static uint16_t sBacklightTicks;
 static uint8_t  sRssiTicks;
 static int16_t  sRssi_dBm = -160;
@@ -154,6 +167,35 @@ static void UpdateBlinking(void)
         WakeBacklight();
         sDirty = true;
     }
+}
+
+static void UpdateLowBattery(void)
+{
+    // The voltage drops while the speaker plays, so only judge it without sound
+    if (!AUDIO_IsPlaying()) {
+        const uint16_t v = BATTERY_Get10mV();
+        if (!sLowBattery && v < LOW_BAT_ON_10MV) {
+            sLowBattery = true;
+            sLowBatteryBeepTicks = 0;   // first beep as soon as the channel allows
+            sDirty = true;
+        } else if (sLowBattery && v >= LOW_BAT_OFF_10MV) {
+            sLowBattery = false;
+            sDirty = true;
+        }
+    }
+
+    if (!sLowBattery)
+        return;
+    if (sLowBatteryBeepTicks > 0) {
+        sLowBatteryBeepTicks--;
+        return;
+    }
+    // Never over an alarm, a menu preview or a busy channel
+    if (ALARM_IsRunning() || AUDIO_IsPlaying() || sPagerMenuActive
+        || RADIO_IsMonitoring() || sRssi_dBm >= LOW_BAT_QUIET_DBM)
+        return;
+    AUDIO_PlayTone(LOW_BAT_BEEP_HZ, LOW_BAT_BEEP_MS);
+    sLowBatteryBeepTicks = LOW_BAT_BEEP_TICKS;
 }
 
 static void Blit(void)
@@ -322,8 +364,11 @@ static void DrawStatusLine(void)
     CHANNEL_FormatMode(&tuned, mode);
     GFX_Text(0, 0, mode);
 
-    // right side: "7.84V SQ3"
-    FormatVolts(BATTERY_Get10mV(), buf);
+    // right side: "7.84V SQ3", or "LOW BAT SQ3" when the battery is nearly empty
+    if (sLowBattery)
+        strcpy(buf, "LOW BAT");
+    else
+        FormatVolts(BATTERY_Get10mV(), buf);
     strcat(buf, " SQ");
     const size_t n = strlen(buf);
     buf[n] = '0' + gSettings.squelch;
@@ -561,6 +606,7 @@ void APP_Tick10ms(void)
         sDirty = true;
     }
 
+    UpdateLowBattery();
     UpdateBlinking();
 
     // The backlight stays under control of the blinking while an alarm runs
