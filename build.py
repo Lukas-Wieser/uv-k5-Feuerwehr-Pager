@@ -22,6 +22,7 @@ SIZE = CROSS + "size"
 SRCS = [
     "startup/init.c",
     "driver/adc.c",
+    "driver/bk1080.c",
     "driver/bk4819.c",
     "driver/eeprom.c",
     "driver/i2c.c",
@@ -38,6 +39,7 @@ SRCS = [
     "src/channel.c",
     "src/board.c",
     "src/console.c",
+    "src/fm.c",
     "src/font.c",
     "src/gfx.c",
     "src/icons.c",
