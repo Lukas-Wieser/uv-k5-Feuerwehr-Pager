@@ -36,6 +36,11 @@ Es können bis zu **16 Folgen** gespeichert werden. Jede Folge hat:
 - Menüpunkt **6 – UP/DN channel** (Standard: aus): Ist er eingeschaltet, wechseln **UP/DOWN** im Startbildschirm den Kanal.
 - Menüpunkt **7 – RX power save** (Standard: aus, *experimentell, am Gerät nicht getestet*): Im Standardmodus schläft der BK4819 bei dunklem Display 200 ms und hört dann 80 ms. Ein Träger über -97 dBm hält ihn wach, bis er 2 s lang weg war. Beginnt eine Sendung in einer Schlafphase, gehen höchstens die ersten ca. 250 ms verloren. Die meist doppelt gesendete Kennung kommt trotzdem an, eine nur einmal gesendete Folge, die sofort mit den Tönen beginnt, kann aber verpasst werden. Vor dem Einsatz mit der eigenen Alarmierung testen.
 
+## Betriebsmodus umschalten und Einstellungsmenü
+
+- Ein kurzer Druck auf **\*** im Startbildschirm schaltet zwischen *Standard* und *Listening* um (wird gespeichert). Solange *Listening* aktiv ist, steht `LISTENING` im Startbildschirm. Ist der Pager ausgeschaltet (*Disabled*), tut die Taste nichts.
+- Das Einstellungsmenü (MENU lang) ist eine scrollbare Liste: **UP/DOWN** wählt den Punkt (dunkel hinterlegt), **MENU** öffnet ihn, oder du drückst direkt die Nummer des Punkts.
+
 ## Tastensperre und Sendemodus
 
 - **Tastensperre:** **F** (die Taste `#`) lang drücken sperrt alle Tasten einschließlich PTT (`LOCK` im Startbildschirm), erneut lang drücken hebt die Sperre auf. Bei gesperrten Tasten können EXIT und PTT einen laufenden Alarm trotzdem stummschalten (den Alarmbildschirm schließen sie nicht).

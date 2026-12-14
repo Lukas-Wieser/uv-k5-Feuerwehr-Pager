@@ -23,6 +23,8 @@
 
 #define ALARM_PREVIEW_MS      3000
 #define LIST_ROWS             6
+#define MAIN_ITEM_COUNT       8
+#define MAIN_ROWS             7   // pages 1-7, page 0 holds the title
 #define EDIT_FIELD_COUNT      5
 #define FIELD_NAME            0
 #define FIELD_CODE            1
@@ -37,6 +39,9 @@ typedef struct {
 	bool pin_error;
 	bool pin_authenticated;
 	bool pin_new;   // entering a new admin PIN
+
+	uint8_t main_sel;   // selected item of the main menu
+	uint8_t main_top;   // first visible item of the main menu
 
 	uint8_t seq;        // selected sequence
 	uint8_t list_top;   // first visible list row
@@ -371,6 +376,42 @@ void MENU_PAGER_Init(void)
 	}
 }
 
+// Open an item of the main menu (0 .. MAIN_ITEM_COUNT-1)
+static void OpenMainItem(uint8_t item)
+{
+	switch (item) {
+	case 0:
+		sMenuContext.state = MENU_PAGER_MODE_SELECT;
+		break;
+	case 1:
+		sMenuContext.state = MENU_PAGER_SEQ_LIST;
+		break;
+	case 2:
+		OpenChannelSelect();
+		break;
+	case 3:
+		sMenuContext.pin_new = false;
+		sMenuContext.pin_index = 0;
+		sMenuContext.state = MENU_PAGER_PIN_CONFIG;
+		break;
+	case 4:
+		sMenuContext.state = MENU_PAGER_ALARM_START;
+		break;
+	case 5:
+		sMenuContext.state = MENU_PAGER_CHANNEL_KEYS;
+		break;
+	case 6:
+		sMenuContext.state = MENU_PAGER_POWER_SAVE;
+		break;
+	case 7:
+		sMenuContext.pin_index = 0;
+		sMenuContext.state = MENU_PAGER_TX_PIN;
+		break;
+	default:
+		break;
+	}
+}
+
 bool MENU_PAGER_HandleKey(char key)
 {
 	switch (sMenuContext.state) {
@@ -408,32 +449,22 @@ bool MENU_PAGER_HandleKey(char key)
 			break;
 
 		case MENU_PAGER_MAIN:
-			if (key == '1') {
-				sMenuContext.state = MENU_PAGER_MODE_SELECT;
+			if (key >= '1' && key <= '0' + MAIN_ITEM_COUNT) {   // item by number
+				sMenuContext.main_sel = (uint8_t)(key - '1');
+				OpenMainItem(sMenuContext.main_sel);
 				return true;
-			} else if (key == '2') {
-				sMenuContext.state = MENU_PAGER_SEQ_LIST;
+			} else if (key == '+') {                           // UP
+				if (sMenuContext.main_sel > 0) {
+					sMenuContext.main_sel--;
+				}
 				return true;
-			} else if (key == '3') {
-				OpenChannelSelect();
+			} else if (key == '-') {                           // DOWN
+				if (sMenuContext.main_sel + 1 < MAIN_ITEM_COUNT) {
+					sMenuContext.main_sel++;
+				}
 				return true;
-			} else if (key == '4') {
-				sMenuContext.pin_new = false;
-				sMenuContext.pin_index = 0;
-				sMenuContext.state = MENU_PAGER_PIN_CONFIG;
-				return true;
-			} else if (key == '5') {
-				sMenuContext.state = MENU_PAGER_ALARM_START;
-				return true;
-			} else if (key == '6') {
-				sMenuContext.state = MENU_PAGER_CHANNEL_KEYS;
-				return true;
-			} else if (key == '7') {
-				sMenuContext.state = MENU_PAGER_POWER_SAVE;
-				return true;
-			} else if (key == '8') {
-				sMenuContext.pin_index = 0;
-				sMenuContext.state = MENU_PAGER_TX_PIN;
+			} else if (key == '\r') {                          // MENU opens the selection
+				OpenMainItem(sMenuContext.main_sel);
 				return true;
 			} else if (key == '\x1B') {  // Escape - exit menu
 				sMenuContext.state = MENU_PAGER_IDLE;
@@ -741,17 +772,33 @@ void MENU_PAGER_Draw(void)
 			GFX_Text(0, 3, sMenuContext.pin_error ? "Wrong PIN" : "0-9 to enter");
 			break;
 
-		case MENU_PAGER_MAIN:
-			GFX_Text(0, 0, "1-Mode");
+		case MENU_PAGER_MAIN: {
+			const char *items[MAIN_ITEM_COUNT] = {
+				"1-Mode", "2-Sequences", "3-Channel",
+				gSettingsPager.admin_pin.enabled ? "4-PIN (ON)" : "4-PIN (OFF)",
+				"5-Alarm start", "6-UP/DN channel", "7-RX power save", "8-TX PIN",
+			};
+
+			if (sMenuContext.main_sel < sMenuContext.main_top) {
+				sMenuContext.main_top = sMenuContext.main_sel;
+			} else if (sMenuContext.main_sel >= sMenuContext.main_top + MAIN_ROWS) {
+				sMenuContext.main_top = (uint8_t)(sMenuContext.main_sel - MAIN_ROWS + 1);
+			}
+
+			GFX_Text(0, 0, "SETTINGS");
 			GFX_TextRight(LCD_WIDTH, 0, "EXIT=Close");
-			GFX_Text(0, 1, "2-Sequences");
-			GFX_Text(0, 2, "3-Channel");
-			GFX_Text(0, 3, gSettingsPager.admin_pin.enabled ? "4-PIN (ON)" : "4-PIN (OFF)");
-			GFX_Text(0, 4, "5-Alarm start");
-			GFX_Text(0, 5, "6-UP/DN channel");
-			GFX_Text(0, 6, "7-RX power save");
-			GFX_Text(0, 7, "8-TX PIN");
+			for (uint8_t row = 0; row < MAIN_ROWS; row++) {
+				const uint8_t item = sMenuContext.main_top + row;
+				if (item >= MAIN_ITEM_COUNT) {
+					break;
+				}
+				GFX_Text(0, 1 + row, items[item]);
+				if (item == sMenuContext.main_sel) {
+					GFX_InvertPage(1 + row, 0, LCD_WIDTH - 1);
+				}
+			}
 			break;
+		}
 
 		case MENU_PAGER_MODE_SELECT:
 			GFX_Text(0, 0, "PAGER MODE");

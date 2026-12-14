@@ -68,6 +68,7 @@ static uint8_t sTxPinCount;
 static bool    sStarLong;          // "*" held long, still down
 static uint8_t sStarWindowTicks;   // "*" was released this moment (PTT takes over the key scan)
 static bool    sLastTx;
+static bool    sStarShortArmed;    // "*" went down and no long press happened yet
 
 // Short message on the home screen
 #define NOTICE_TICKS 200
@@ -360,6 +361,19 @@ static void HandleTxPinKey(KEY_Code_t k)
     sDirty = true;
 }
 
+// "*" short press: switch between Standard (silent) and Listening (channel audio)
+static void TogglePagerMode(void)
+{
+    if (gSettingsPager.mode == PAGER_MODE_DISABLED) {
+        ShowNotice("PAGER OFF");
+        return;
+    }
+    gSettingsPager.mode = gSettingsPager.mode == PAGER_MODE_STANDARD
+        ? PAGER_MODE_LISTENING : PAGER_MODE_STANDARD;
+    SETTINGS_PAGER_Save();
+    ShowNotice(gSettingsPager.mode == PAGER_MODE_LISTENING ? "MODE: LISTENING" : "MODE: STANDARD");
+}
+
 static void HandleKey(KeyEvent_t ev)
 {
     const KEY_Code_t k = ev.key;
@@ -398,12 +412,19 @@ static void HandleKey(KeyEvent_t ev)
 
     // "*" held long, then PTT: switch the transmit mode on (PIN) or off
     if (!sPagerMenuActive && k == KEY_STAR) {
-        if (ev.type == KEV_LONG) {
+        if (ev.type == KEV_PRESS) {
+            sStarShortArmed = true;
+        } else if (ev.type == KEV_LONG) {
             sStarLong = true;
+            sStarShortArmed = false;
         } else if (ev.type == KEV_RELEASE) {
             if (sStarLong)
                 sStarWindowTicks = TX_STAR_WINDOW_TICKS;
+            else if (sStarShortArmed)
+                TogglePagerMode();
             sStarLong = false;
+            sStarShortArmed = false;
+            return;
         }
     }
 
@@ -619,6 +640,8 @@ static void DrawChannelHome(void)
     if (sNoticeTicks) {
         const uint8_t width = GFX_TextWidth(sNotice);
         GFX_Text(width < LCD_WIDTH ? (LCD_WIDTH - width) / 2 : 0, 6, sNotice);
+    } else if (gSettingsPager.mode == PAGER_MODE_LISTENING) {
+        GFX_Text(0, 6, "LISTENING");
     }
 }
 
