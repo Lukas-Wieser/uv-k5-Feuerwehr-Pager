@@ -863,6 +863,7 @@ void APP_Init(void)
     WakeBacklight();
     SETTINGS_PAGER_Load();
     FM_Init();
+    RADIO_ApplyVolume();
     ALARM_Init();
     ZVEI_Init();
     MENU_PAGER_Init();

@@ -149,6 +149,17 @@ static void SetAudio(bool open)
     ApplyAudio(open);
 }
 
+// Level 0 = as before; the pager channel is much louder than the FM radio at the same
+// volume knob, so the pager side can be turned down
+void RADIO_ApplyVolume(void)
+{
+    static const uint8_t cut_db[PAGER_VOLUME_LEVELS] = { 0, 3, 6, 9, 12, 15, 18, 24 };
+    static const uint8_t tone_gain[PAGER_VOLUME_LEVELS] = { 96, 68, 48, 34, 24, 17, 12, 6 };
+    const uint8_t level = SETTINGS_PAGER_GetVolumeCut();
+    BK4819_SetRxGain((uint8_t)(58 - 2 * cut_db[level]));
+    BK4819_SetToneGain(tone_gain[level]);
+}
+
 void RADIO_SetFm(bool active)
 {
     sFm = active;

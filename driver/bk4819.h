@@ -71,6 +71,8 @@ void     BK4819_SetupSquelch(
             uint8_t SquelchCloseGlitchThresh,
             uint8_t SquelchOpenGlitchThresh);
 void     BK4819_SetAF(BK4819_AF_Type_t AF);
+void     BK4819_SetToneGain(uint8_t gain);   // alarm tone level, 0..127 (default 96)
+void     BK4819_SetRxGain(uint8_t gain2);    // receive audio level, 0..63 (default 58), 0.5 dB per step
 
 // Beep generator (TONE1) routed to the speaker path. The caller owns the amplifier.
 void     BK4819_StartTone(uint16_t frequency_hz);

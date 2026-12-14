@@ -25,6 +25,7 @@ typedef enum {
 	MENU_PAGER_TX_PIN,         // new transmit PIN
 	MENU_PAGER_BACKLIGHT,      // display light on-time
 	MENU_PAGER_BATTERY,        // battery as volts or symbol
+	MENU_PAGER_VOLUME,         // volume of the pager channel and alarms
 } MenuPagerState_t;
 
 // Initialize pager menu system

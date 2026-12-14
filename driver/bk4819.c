@@ -583,11 +583,26 @@ void BK4819_SetToneFrequency(uint16_t frequency_hz)
         (uint16_t)(((uint32_t)frequency_hz * 1353245u + (1u << 16)) >> 17));
 }
 
+static uint8_t sToneGain = 96;
+
+void BK4819_SetToneGain(uint8_t gain)
+{
+    sToneGain = gain > 127 ? 127 : gain;
+}
+
+void BK4819_SetRxGain(uint8_t gain2)
+{
+    // REG_48 <9:4> AF Rx gain-2, 0.5 dB per step
+    uint16_t reg = BK4819_ReadRegister(BK4819_REG_48);
+    reg = (uint16_t)((reg & ~(0x3Fu << 4)) | ((uint16_t)(gain2 > 63 ? 63 : gain2) << 4));
+    BK4819_WriteRegister(BK4819_REG_48, reg);
+}
+
 void BK4819_StartTone(uint16_t frequency_hz)
 {
     BK4819_WriteRegister(BK4819_REG_50, 0xBB20);   // enter TX mute while the tone path is set up
     BK4819_SetAF(BK4819_AF_BEEP);
-    BK4819_WriteRegister(BK4819_REG_70, BK4819_REG_70_ENABLE_TONE1 | (96u << BK4819_REG_70_SHIFT_TONE1_TUNING_GAIN));
+    BK4819_WriteRegister(BK4819_REG_70, BK4819_REG_70_ENABLE_TONE1 | ((uint16_t)sToneGain << BK4819_REG_70_SHIFT_TONE1_TUNING_GAIN));
     BK4819_WriteRegister(BK4819_REG_30, 0);
     BK4819_WriteRegister(BK4819_REG_30,
         BK4819_REG_30_ENABLE_AF_DAC |

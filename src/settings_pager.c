@@ -472,12 +472,13 @@ void SETTINGS_PAGER_DurationText(uint8_t duration_index, char out[5])
 
 #define DISPLAY_FLAG_TIME_MASK   0x0F
 #define DISPLAY_FLAG_SYMBOL      0x10
-#define DISPLAY_FLAG_INVALID     0xE0
+#define DISPLAY_FLAG_VOL_SHIFT   5
+#define DISPLAY_FLAG_VOL_MASK    0xE0
 
 static uint8_t DisplayFlags(void)
 {
-	// An erased tail (0xFF) or garbage means: defaults
-	return (gSettingsPager.display_flags & DISPLAY_FLAG_INVALID) ? 0 : gSettingsPager.display_flags;
+	// An erased tail (0xFF) means: defaults
+	return gSettingsPager.display_flags == 0xFF ? 0 : gSettingsPager.display_flags;
 }
 
 uint8_t SETTINGS_PAGER_GetBacklightTime(void)
@@ -491,7 +492,7 @@ void SETTINGS_PAGER_SetBacklightTime(uint8_t index)
 	if (index >= BACKLIGHT_TIME_COUNT)
 		index = BACKLIGHT_TIME_DEFAULT;
 	gSettingsPager.display_flags =
-		(uint8_t)((DisplayFlags() & DISPLAY_FLAG_SYMBOL) | (index + 1));
+		(uint8_t)((DisplayFlags() & ~DISPLAY_FLAG_TIME_MASK) | (index + 1));
 }
 
 bool SETTINGS_PAGER_GetBatterySymbol(void)
@@ -502,7 +503,20 @@ bool SETTINGS_PAGER_GetBatterySymbol(void)
 void SETTINGS_PAGER_SetBatterySymbol(bool symbol)
 {
 	gSettingsPager.display_flags =
-		(uint8_t)((DisplayFlags() & DISPLAY_FLAG_TIME_MASK) | (symbol ? DISPLAY_FLAG_SYMBOL : 0));
+		(uint8_t)((DisplayFlags() & ~DISPLAY_FLAG_SYMBOL) | (symbol ? DISPLAY_FLAG_SYMBOL : 0));
+}
+
+uint8_t SETTINGS_PAGER_GetVolumeCut(void)
+{
+	return (uint8_t)((DisplayFlags() & DISPLAY_FLAG_VOL_MASK) >> DISPLAY_FLAG_VOL_SHIFT);
+}
+
+void SETTINGS_PAGER_SetVolumeCut(uint8_t level)
+{
+	if (level >= PAGER_VOLUME_LEVELS)
+		level = 0;
+	gSettingsPager.display_flags =
+		(uint8_t)((DisplayFlags() & ~DISPLAY_FLAG_VOL_MASK) | (level << DISPLAY_FLAG_VOL_SHIFT));
 }
 
 uint16_t SETTINGS_PAGER_BacklightSeconds(uint8_t index)

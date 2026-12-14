@@ -13,6 +13,7 @@
 
 #include "menu_pager.h"
 #include "alarm.h"
+#include "audio.h"
 #include "channel.h"
 #include "radio.h"
 #include "settings.h"
@@ -23,7 +24,7 @@
 
 #define ALARM_PREVIEW_MS      3000
 #define LIST_ROWS             6
-#define MAIN_ITEM_COUNT       10
+#define MAIN_ITEM_COUNT       11
 #define MAIN_ROWS             7   // pages 1-7, page 0 holds the title
 #define EDIT_FIELD_COUNT      5
 #define FIELD_NAME            0
@@ -413,6 +414,9 @@ static void OpenMainItem(uint8_t item)
 	case 9:
 		sMenuContext.state = MENU_PAGER_BATTERY;
 		break;
+	case 10:
+		sMenuContext.state = MENU_PAGER_VOLUME;
+		break;
 	default:
 		break;
 	}
@@ -608,6 +612,25 @@ bool MENU_PAGER_HandleKey(char key)
 					? (uint8_t)((current + 1) % BACKLIGHT_TIME_COUNT)
 					: (uint8_t)((current + BACKLIGHT_TIME_COUNT - 1) % BACKLIGHT_TIME_COUNT));
 				SETTINGS_PAGER_Save();
+				return true;
+			}
+			break;
+
+		case MENU_PAGER_VOLUME:
+			if (key == '\x1B') {
+				sMenuContext.state = MENU_PAGER_MAIN;
+				return true;
+			}
+			if (key == '+' || key == '-') {
+				const uint8_t current = SETTINGS_PAGER_GetVolumeCut();
+				// UP = louder (less cut), DOWN = quieter
+				const uint8_t next = key == '+'
+					? (uint8_t)(current > 0 ? current - 1 : 0)
+					: (uint8_t)(current + 1 < PAGER_VOLUME_LEVELS ? current + 1 : current);
+				SETTINGS_PAGER_SetVolumeCut(next);
+				SETTINGS_PAGER_Save();
+				RADIO_ApplyVolume();
+				AUDIO_PlayTone(440, 400);   // sample of the new level
 				return true;
 			}
 			break;
@@ -814,6 +837,7 @@ void MENU_PAGER_Draw(void)
 				gSettingsPager.admin_pin.enabled ? " 4-PIN (ON)" : " 4-PIN (OFF)",
 				" 5-Alarm start", " 6-UP/DN channel", " 7-RX power save", " 8-TX PIN",
 				" 9-Display light", "10-Battery",   // key 0 opens item 10
+				"11-Pager volume",
 			};
 
 			if (sMenuContext.main_sel < sMenuContext.main_top) {
@@ -907,6 +931,22 @@ void MENU_PAGER_Draw(void)
 			GFX_Text(0, 2, labels[current]);
 			GFX_Text(0, 4, "UP/DN=Change");
 			GFX_Text(0, 5, "after last key");
+			GFX_Text(0, 7, "EXIT=Back");
+			break;
+		}
+
+		case MENU_PAGER_VOLUME: {
+			GFX_Text(0, 0, "PAGER VOLUME");
+			// bar: level 0 = full
+			const uint8_t steps = (uint8_t)(PAGER_VOLUME_LEVELS - SETTINGS_PAGER_GetVolumeCut());
+			char bar[PAGER_VOLUME_LEVELS + 1];
+			for (uint8_t i = 0; i < PAGER_VOLUME_LEVELS; i++)
+				bar[i] = i < steps ? '#' : '.';
+			bar[PAGER_VOLUME_LEVELS] = '\0';
+			GFX_Text(0, 2, bar);
+			GFX_Text(0, 4, "UP/DN=Change");
+			GFX_Text(0, 5, "Pager channel and");
+			GFX_Text(0, 6, "alarm tones only");
 			GFX_Text(0, 7, "EXIT=Back");
 			break;
 		}

@@ -56,7 +56,7 @@ typedef struct {
 	uint8_t         alarm_start;          // AlarmStart_t, appended last so the CHIRP layout stays valid
 	uint8_t         channel_switch;       // 1 = UP/DOWN on the home screen change the channel
 	uint8_t         rx_power_save;        // 1 = receiver sleeps between listening windows (radio.c)
-	uint8_t         display_flags;        // bits 0-3: display light time (index + 1, 0 = default 10 s), bit 4: battery as symbol; 0xE0 bits set = invalid (erased) = defaults
+	uint8_t         display_flags;        // bits 0-3: display light time (index + 1, 0 = default 10 s), bit 4: battery as symbol, bits 5-7: volume cut; 0xFF (erased) = defaults
 } SettingsPager_t;
 
 // Display light on-time after a key press: 5, 10, 20, 30, 60 s or always on
@@ -69,6 +69,12 @@ uint8_t SETTINGS_PAGER_GetBacklightTime(void);
 void    SETTINGS_PAGER_SetBacklightTime(uint8_t index);
 // Seconds for an index, 0 for always on
 uint16_t SETTINGS_PAGER_BacklightSeconds(uint8_t index);
+
+// Volume of the pager channel and the alarm tones, relative to the FM radio: level 0 = full,
+// higher levels attenuate by PAGER_VOLUME_CUT_DB[level] dB (bits 5-7 of display_flags)
+#define PAGER_VOLUME_LEVELS 8
+uint8_t SETTINGS_PAGER_GetVolumeCut(void);
+void    SETTINGS_PAGER_SetVolumeCut(uint8_t level);
 
 // Battery in the status line: false = volts ("7.84V"), true = symbol
 bool SETTINGS_PAGER_GetBatterySymbol(void);
