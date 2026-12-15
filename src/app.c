@@ -682,38 +682,34 @@ static void DrawStatusLine(void)
     mode[mode_length + 1] = '\0';
     GFX_Text(0, 0, mode);
 
-    // right side: "7.84V CH12" or a battery symbol and "CH12"; "LOW BAT" when nearly empty.
-    // While a channel number is typed it shows the digits.
-    char channel[8] = "CH";
+    // right side: battery (volts or symbol) and the channel number. The number sits at the
+    // right edge in a field of three digits, so the battery does not move when the number
+    // gets two or three digits. While a number is typed it shows the digits.
+    char channel[5];
+    channel[0] = '\0';
     if (sChanLen > 0) {
         strncat(channel, sChanEntry, sChanLen);
         strcat(channel, "_");
     } else if (gSettings.channel_number > 0) {
-        char digits[4];
-        U32ToDec(gSettings.channel_number, digits,
+        U32ToDec(gSettings.channel_number, channel,
                  gSettings.channel_number >= 100 ? 3 : (gSettings.channel_number >= 10 ? 2 : 1));
-        strcat(channel, digits);
     } else {
-        strcat(channel, "--");
+        strcpy(channel, "--");
     }
-    const bool symbol = SETTINGS_PAGER_GetBatterySymbol() && !sLowBattery;
-    if (symbol) {
-        strcpy(buf, channel);
-    } else if (sLowBattery) {
-        strcpy(buf, "LOW BAT ");
-        strcat(buf, channel);
-    } else {
-        FormatVolts(BATTERY_Get10mV(), buf);
-        strcat(buf, " ");
-        strcat(buf, channel);
-    }
-    GFX_TextRight(LCD_WIDTH, 0, buf);
-    if (symbol) {
-        // 6.4 V (empty) .. 8.2 V (full) on the 2S pack, in 10 steps
+    GFX_TextRight(LCD_WIDTH, 0, channel);
+
+    const uint8_t field = 3 * (GFX_CHAR_W + 1);   // width of three digits
+    if (SETTINGS_PAGER_GetBatterySymbol() && !sLowBattery) {
+        // 6.4 V (empty) .. 8.2 V (full) on the 2S pack, in 10 steps, two blanks before the number
         const uint16_t v = BATTERY_Get10mV();
         const uint8_t fill = v <= 640 ? 0 : (v >= 820 ? 10 : (uint8_t)((v - 640) / 18));
-        const uint8_t bx = (uint8_t)(LCD_WIDTH - GFX_TextWidth(buf) - 27);   // 13 px symbol, two blanks (14 px)
-        GFX_Battery(bx, 0, fill);
+        GFX_Battery((uint8_t)(LCD_WIDTH - field - 2 * (GFX_CHAR_W + 1) - 13), 0, fill);
+    } else {
+        if (sLowBattery)
+            strcpy(buf, "LOW BAT");
+        else
+            FormatVolts(BATTERY_Get10mV(), buf);
+        GFX_TextRight((uint8_t)(LCD_WIDTH - field - (GFX_CHAR_W + 1)), 0, buf);   // one blank
     }
     GFX_HLine(0, LCD_WIDTH - 1, 9);
 }
