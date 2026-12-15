@@ -14,6 +14,7 @@
 #include "fm.h"
 #include "gfx.h"
 #include "radio.h"
+#include "settings_pager.h"
 
 #define STATION_BASE     0x0E40
 #define LAST_FREQ_ADDR   0x0E88
@@ -466,7 +467,9 @@ void FM_Draw(void)
         DrawSlot(slot, (uint8_t)index);
         GFX_TextRight(LCD_WIDTH, 0, slot);
     }
-    APP_DrawBattery(index >= 0 ? LCD_WIDTH - 35 : LCD_WIDTH);   // two blanks before the station number
+    // blanks before the station number: one after the voltage, two after the symbol
+    const uint8_t gap = SETTINGS_PAGER_GetBatterySymbol() ? 35 : 28;
+    APP_DrawBattery(index >= 0 ? (uint8_t)(LCD_WIDTH - gap) : LCD_WIDTH);
     GFX_HLine(0, LCD_WIDTH - 1, 9);
 
     // frequency
