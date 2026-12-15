@@ -56,7 +56,7 @@ typedef struct {
 	uint8_t         alarm_start;          // AlarmStart_t, appended last so the CHIRP layout stays valid
 	uint8_t         channel_switch;       // 1 = channel changes allowed (UP/DOWN, number keys); 0 = channel restricted
 	uint8_t         rx_power_save;        // 1 = receiver sleeps between listening windows (radio.c)
-	uint8_t         display_flags;        // bits 0-3: display light time (index + 1, 0 = default 10 s), bit 4: battery as symbol, bits 5-7: volume cut; 0xFF (erased) = defaults
+	uint8_t         display_flags;        // bits 0-2: display time (index + 1, 0 = default 10 s), bit 3: mode switching off, bit 4: battery as symbol, bits 5-7: volume cut; 0xFF (erased) = defaults
 } SettingsPager_t;
 
 // Display light on-time after a key press: 5, 10, 20, 30, 60 s or always on
@@ -80,6 +80,10 @@ void    SETTINGS_PAGER_SetVolumeCut(uint8_t level);
 // Battery in the status line: false = volts ("7.84V"), true = symbol
 bool SETTINGS_PAGER_GetBatterySymbol(void);
 void SETTINGS_PAGER_SetBatterySymbol(bool symbol);
+
+// May the * key switch the mode? Default yes (bit 3 of display_flags, set = not allowed)
+bool SETTINGS_PAGER_GetModeSwitching(void);
+void SETTINGS_PAGER_SetModeSwitching(bool allowed);
 
 _Static_assert(sizeof(PagerSequence_t) == 14, "PagerSequence_t must be 14 bytes");
 _Static_assert(sizeof(SettingsPager_t) <= SETTINGS_PAGER_EEPROM_SIZE,

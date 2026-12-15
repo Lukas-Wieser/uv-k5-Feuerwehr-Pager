@@ -79,7 +79,7 @@ uv-k5-Feuerwehr-Pager/
 ## Operation
 
 ### Modes
-A short press of **\*** cycles through the three modes (stored). The current mode is shown in the second to last line of the home screen.
+A short press of **\*** cycles through the three modes (stored; can be switched off with admin item 6 *Mode switching*, then the mode line is hidden too). The current mode is shown in the second to last line of the home screen.
 
 | Mode | What it does |
 |---|---|
@@ -236,8 +236,9 @@ Admin menu:
 | 3 | Channels | UP/DOWN (hold = fast) or number choose a memory, `*` uses it as the active channel, MENU creates/edits it: name, frequency, FM/AM, width, TX shift and offset, power, CTCSS (keys `1` `2`); Delete is the last field |
 | 4 | PIN | Admin PIN on/off/new |
 | 5 | Lock channel | On: the channel is fixed, UP/DOWN and number keys do not change it (default). Off: they do |
-| 6 | RX power save | Experimental, default off: receiver naps while the display is dark |
-| 7 | TX PIN | Transmit PIN (default `0000`) |
+| 6 | Mode switching | Allowed (default) / not allowed: **\*** no longer switches the mode and the home screen hides the mode line |
+| 7 | RX power save | Experimental, default off: receiver naps while the display is dark |
+| 8 | TX PIN | Transmit PIN (default `0000`) |
 
 ### EEPROM Layout
 
