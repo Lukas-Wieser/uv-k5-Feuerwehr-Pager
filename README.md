@@ -355,4 +355,6 @@ For issues or questions:
 
 ## Support the project
 
-If the firmware is useful to you, you can support its development: [Buy me a coffee](https://buymeacoffee.com/lukas.wieser)
+If the firmware is useful to you, you can support its development: 
+
+<a href="https://buymeacoffee.com/lukas.wieser"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee: support this project" height="48"></a>
