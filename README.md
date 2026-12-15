@@ -272,7 +272,7 @@ uint32_t elapsed = SysTick_GetTicks() - start;
 
 Program channel frequencies and names in CHIRP using the firmware module in
 `tools/chirp/`. The selected channel name appears prominently on the home screen.
-The status bar shows modulation (`NFM` narrow, `WFM` wide, `AM`), the battery and the channel number. The squelch level is shown briefly as `SQUELCH n` when you change it with the side keys. Holding UP/DOWN on the home screen scrolls quickly through the channels.
+The status bar shows modulation (`NFM` narrow, `WFM` wide, `AM`), the squelch level, the battery and the channel number. The squelch level (`SQn`) follows the modulation at the top left and is also shown briefly as `SQUELCH n` when you change it with the side keys. Holding UP/DOWN on the home screen scrolls quickly through the channels.
 The modulation and bandwidth stored in the channel are applied to the receiver.
 
 ### EEPROM Layout

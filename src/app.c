@@ -675,6 +675,11 @@ static void DrawStatusLine(void)
         .bandwidth = gSettings.bandwidth,
     };
     CHANNEL_FormatMode(&tuned, mode);
+    // squelch level behind the modulation, e.g. "NFM  SQ3"
+    strcat(mode, "  SQ");
+    const size_t mode_length = strlen(mode);
+    mode[mode_length] = (char)('0' + gSettings.squelch);
+    mode[mode_length + 1] = '\0';
     GFX_Text(0, 0, mode);
 
     // right side: "7.84V CH12" or a battery symbol and "CH12"; "LOW BAT" when nearly empty.

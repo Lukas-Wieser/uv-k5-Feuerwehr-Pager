@@ -38,7 +38,7 @@ Es können bis zu **16 Folgen** gespeichert werden. Jede Folge hat:
 
 ## Betriebsmodus umschalten und Einstellungsmenü
 
-- Ein kurzer Druck auf **\*** im Startbildschirm schaltet der Reihe nach zwischen *Pager-Mode*, *Pager+Radio* und *Radio-Mode* um (wird gespeichert). Der aktuelle Modus steht immer in der vorletzten Zeile des Startbildschirms. Mit den Zifferntasten gibst du eine Kanalnummer ein (1–200, wird nach der dritten Ziffer oder kurzer Pause übernommen, EXIT bricht ab), die Kanalnummer steht oben rechts. Den Squelch-Pegel zeigt eine kurze Meldung `SQUELCH n`, wenn du ihn mit den Seitentasten änderst.
+- Ein kurzer Druck auf **\*** im Startbildschirm schaltet der Reihe nach zwischen *Pager-Mode*, *Pager+Radio* und *Radio-Mode* um (wird gespeichert). Der aktuelle Modus steht immer in der vorletzten Zeile des Startbildschirms. Mit den Zifferntasten gibst du eine Kanalnummer ein (1–200, wird nach der dritten Ziffer oder kurzer Pause übernommen, EXIT bricht ab), die Kanalnummer steht oben rechts. Der Squelch-Pegel (`SQn`) steht links oben hinter der Modulation und erscheint zusätzlich kurz als `SQUELCH n`, wenn du ihn mit den Seitentasten änderst.
 - Das Einstellungsmenü (MENU lang) ist eine scrollbare Liste: **UP/DOWN** wählt den Punkt (dunkel hinterlegt), **MENU** öffnet ihn, oder du drückst direkt die Nummer des Punkts.
 
 ## Tastensperre und Sendemodus
