@@ -505,7 +505,7 @@ static void HandleKey(KeyEvent_t ev)
         } else if (ev.type == KEV_RELEASE) {
             if (sStarLong)
                 sStarWindowTicks = TX_STAR_WINDOW_TICKS;
-            else if (sStarShortArmed)
+            else if (sStarShortArmed && SETTINGS_PAGER_GetModeSwitching())
                 TogglePagerMode();
             sStarLong = false;
             sStarShortArmed = false;
@@ -778,7 +778,7 @@ static void DrawChannelHome(void)
     if (sNoticeTicks) {
         const uint8_t width = GFX_TextWidth(sNotice);
         GFX_Text(width < LCD_WIDTH ? (LCD_WIDTH - width) / 2 : 0, 6, sNotice);
-    } else {
+    } else if (SETTINGS_PAGER_GetModeSwitching()) {
         const char *label = ModeLabel();
         GFX_Text((uint8_t)((LCD_WIDTH - GFX_TextWidth(label)) / 2), 6, label);
     }

@@ -50,7 +50,7 @@ typedef struct {
 // other with a siren signal in between. Screen and blinking start immediately.
 #define ALARM_SOUND_HOLDOFF_MS 7000u
 
-// When a loud alarm may start (setting "Alarm start"):
+// When a loud alarm may start (setting "Alarm Delay"):
 //   TIMER   - after ALARM_SOUND_HOLDOFF_MS without a new sequence
 //   SQUELCH - once the squelch has been closed for a moment, i.e. nobody is talking on
 //             the channel; falls back to ALARM_SQUELCH_MAX_WAIT_MS if the channel stays busy

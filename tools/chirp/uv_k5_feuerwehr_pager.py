@@ -27,7 +27,7 @@ _OFFSET_POST_ALARM_RX = 11
 _OFFSET_ALARM_START = 236
 _OFFSET_CHANNEL_SWITCH = 237      # layout 3 only
 _OFFSET_RX_POWER_SAVE = 238       # layout 3 only, firmware with the receiver power saving
-_OFFSET_DISPLAY_FLAGS = 239       # layout 3 only: bits 0-3 display light time (index + 1), bit 4 battery symbol, bits 5-7 pager volume cut
+_OFFSET_DISPLAY_FLAGS = 239       # layout 3 only: bits 0-2 display time (index + 1), bit 3 mode switching off, bit 4 battery symbol, bits 5-7 pager volume cut
 _BACKLIGHT_NAMES = ("5 s", "10 s", "20 s", "30 s", "60 s", "Immer an")
 _BATTERY_NAMES = ("Volt", "Symbol")
 _VOLUME_NAMES = ("Voll", "-3 dB", "-6 dB", "-9 dB", "-12 dB", "-15 dB", "-18 dB", "-24 dB")
@@ -226,11 +226,15 @@ class UVK5FeuerwehrPagerRadio(uvk5.UVK5Radio):
         elif name == "pager.backlight_time" and version == 3:
             flags = self._pager_read(_OFFSET_DISPLAY_FLAGS)
             flags = 0 if flags == 0xFF else flags
-            self._pager_write(_OFFSET_DISPLAY_FLAGS, (flags & 0xF0) | (int(value) + 1))
+            self._pager_write(_OFFSET_DISPLAY_FLAGS, (flags & 0xF8) | (int(value) + 1))
         elif name == "pager.battery_symbol" and version == 3:
             flags = self._pager_read(_OFFSET_DISPLAY_FLAGS)
             flags = 0 if flags == 0xFF else flags
             self._pager_write(_OFFSET_DISPLAY_FLAGS, (flags & 0xEF) | (0x10 if int(value) else 0))
+        elif name == "pager.mode_switching" and version == 3:
+            flags = self._pager_read(_OFFSET_DISPLAY_FLAGS)
+            flags = 0 if flags == 0xFF else flags
+            self._pager_write(_OFFSET_DISPLAY_FLAGS, (flags & 0xF7) | (0 if bool(value) else 0x08))
         elif name == "pager.volume_cut" and version == 3:
             flags = self._pager_read(_OFFSET_DISPLAY_FLAGS)
             flags = 0 if flags == 0xFF else flags
@@ -324,7 +328,7 @@ class UVK5FeuerwehrPagerRadio(uvk5.UVK5Radio):
                 bool(data[_OFFSET_POST_ALARM_RX]))))
         start_mode = data[_OFFSET_ALARM_START]
         group.append(chirp_settings.RadioSetting(
-            "pager.alarm_start", "Alarmstart",
+            "pager.alarm_start", "Alarmverzögerung",
             _list_value(_ALARM_START_NAMES, start_mode, 1)))
         if version == 3:
             group.append(chirp_settings.RadioSetting(
@@ -338,10 +342,13 @@ class UVK5FeuerwehrPagerRadio(uvk5.UVK5Radio):
             flags = data[_OFFSET_DISPLAY_FLAGS]
             if flags == 0xFF:   # erased: defaults
                 flags = 0
-            time_index = (flags & 0x0F) - 1 if 1 <= (flags & 0x0F) <= len(_BACKLIGHT_NAMES) else 1
+            time_index = (flags & 0x07) - 1 if 1 <= (flags & 0x07) <= len(_BACKLIGHT_NAMES) else 1
             group.append(chirp_settings.RadioSetting(
                 "pager.backlight_time", "Display-Beleuchtung nach Tastendruck",
                 _list_value(_BACKLIGHT_NAMES, time_index, 1)))
+            group.append(chirp_settings.RadioSetting(
+                "pager.mode_switching", "Moduswechsel mit * erlauben",
+                chirp_settings.RadioSettingValueBoolean(not flags & 0x08)))
             group.append(chirp_settings.RadioSetting(
                 "pager.volume_cut", "Lautstaerke Pagerkanal und Alarmtoene",
                 _list_value(_VOLUME_NAMES, _volume_level(flags >> 5), 3)))

@@ -79,7 +79,7 @@ uv-k5-Feuerwehr-Pager/
 ## Operation
 
 ### Modes
-A short press of **\*** cycles through the three modes (stored). The current mode is shown in the second to last line of the home screen.
+A short press of **\*** cycles through the three modes (stored; can be switched off with admin item 6 *Mode switching*, then the mode line is hidden too). The current mode is shown in the second to last line of the home screen.
 
 | Mode | What it does |
 |---|---|
@@ -106,7 +106,7 @@ Details and the exact editor keys: [ZVEI_5TON_EINSTELLUNG.md](ZVEI_5TON_EINSTELL
 
 ### Alarm
 - The alarm screen lists the detected sequences with their names; the screen blinks while the sound plays. The sound depends on the sequence (440/880 Hz beeps, Woop, Wail, None) and lasts 5-60 s.
-- The loud alarm starts after the squelch has been closed for 1 s (nobody talking), or after 7 s without a further sequence (setting *Alarm start*). Further sequences are still detected during the sound (1.5 s listening window every 6 s).
+- The loud alarm starts after the squelch has been closed for 1 s (nobody talking), or after 7 s without a further sequence (setting *Alarm Delay*). Further sequences are still detected during the sound (1.5 s listening window every 6 s).
 - EXIT or PTT silences the alarm, EXIT closes the screen. UP/DOWN scroll the list (current alarms, then the last 16 dismissed ones, a line marks gaps over 15 minutes).
 - The newest 16 alarms survive a restart (EEPROM 0x1BD0-0x1BFF). The red LED flashes every 2 s while an alarm is not dismissed.
 
@@ -221,8 +221,8 @@ The menu opens without a PIN: UP/DOWN select (wraps around), MENU opens, or type
 
 | # | Item | Notes |
 |---|---|---|
-| 1 | Alarm start | *Squelch closed* (default) or *After 7s quiet* |
-| 2 | Display light | 5 / 10 (default) / 20 / 30 / 60 s or always on |
+| 1 | Alarm Delay | *Squelch closed* (default) or *After 7s quiet* |
+| 2 | Display time | 5 / 10 (default) / 20 / 30 / 60 s or always on |
 | 3 | Battery | Volts or symbol (no charging indication, the radio has no readable charge state) |
 | 4 | Pager volume | Lowers pager channel and alarm tones by 0 to -24 dB (default 5 of 8 bars), so the knob can stay higher for the FM radio |
 | 5 | Admin settings | Asks for the admin PIN (default `1234`, if enabled), then opens the admin menu |
@@ -236,8 +236,9 @@ Admin menu:
 | 3 | Channels | UP/DOWN (hold = fast) or number choose a memory, `*` uses it as the active channel, MENU creates/edits it: name, frequency, FM/AM, width, TX shift and offset, power, CTCSS (keys `1` `2`); Delete is the last field |
 | 4 | PIN | Admin PIN on/off/new |
 | 5 | Lock channel | On: the channel is fixed, UP/DOWN and number keys do not change it (default). Off: they do |
-| 6 | RX power save | Experimental, default off: receiver naps while the display is dark |
-| 7 | TX PIN | Transmit PIN (default `0000`) |
+| 6 | Mode switching | Allowed (default) / not allowed: **\*** no longer switches the mode and the home screen hides the mode line |
+| 7 | RX power save | Experimental, default off: receiver naps while the display is dark |
+| 8 | TX PIN | Transmit PIN (default `0000`) |
 
 ### EEPROM Layout
 

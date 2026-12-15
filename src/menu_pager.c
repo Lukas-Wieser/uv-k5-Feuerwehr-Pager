@@ -26,6 +26,7 @@
 #define ALARM_PREVIEW_MS      3000
 #define LIST_ROWS             6
 #define ADMIN_ITEM             11   // item id of the admin submenu
+#define MODE_SWITCH_ITEM       12
 #define MAIN_ROWS             6   // pages 1-6, page 0 holds the title, page 7 the hint
 #define EDIT_FIELD_COUNT      5
 #define FIELD_NAME            0
@@ -354,7 +355,7 @@ static bool sAdminMenu;   // the admin submenu is shown instead of the main menu
 
 // Item ids (see OpenItem) shown in each menu
 static const uint8_t sMainIds[]  = { 4, 8, 9, 10, ADMIN_ITEM };
-static const uint8_t sAdminIds[] = { 0, 1, 2, 3, 5, 6, 7 };
+static const uint8_t sAdminIds[] = { 0, 1, 2, 3, 5, MODE_SWITCH_ITEM, 6, 7 };
 
 static uint8_t MenuCount(void)
 {
@@ -420,6 +421,9 @@ static void OpenItem(uint8_t item)
 		break;
 	case 10:
 		sMenuContext.state = MENU_PAGER_VOLUME;
+		break;
+	case MODE_SWITCH_ITEM:
+		sMenuContext.state = MENU_PAGER_MODE_SWITCH;
 		break;
 	case ADMIN_ITEM:
 		ShowMenu(true);
@@ -648,6 +652,21 @@ bool MENU_PAGER_HandleKey(char key)
 			}
 			break;
 
+		case MENU_PAGER_MODE_SWITCH:
+			if (key == '\x1B') {
+				sMenuContext.state = MENU_PAGER_MAIN;
+				return true;
+			}
+			if (key == '+' || key == '-' || key == '0' || key == '1') {
+				if (key == '+' || key == '-')
+					SETTINGS_PAGER_SetModeSwitching(!SETTINGS_PAGER_GetModeSwitching());
+				else
+					SETTINGS_PAGER_SetModeSwitching(key == '1');
+				SETTINGS_PAGER_Save();
+				return true;
+			}
+			break;
+
 		case MENU_PAGER_BATTERY:
 			if (key == '\x1B') {
 				sMenuContext.state = MENU_PAGER_MAIN;
@@ -846,13 +865,13 @@ void MENU_PAGER_Draw(void)
 
 		case MENU_PAGER_MAIN: {
 			static const char *const mainItems[] = {
-				" 1-Alarm start", " 2-Display light", " 3-Battery", " 4-Pager volume",
+				" 1-Alarm Delay", " 2-Display time", " 3-Battery display", " 4-Pager volume",
 				" 5-Admin settings",
 			};
 			const char *adminItems[] = {
 				" 1-Mode", " 2-Sequences", " 3-Channels",
 				gSettingsPager.admin_pin.enabled ? " 4-PIN (ON)" : " 4-PIN (OFF)",
-				" 5-Lock channel", " 6-RX power save", " 7-TX PIN",
+				" 5-Lock channel", " 6-Mode switching", " 7-RX power save", " 8-TX PIN",
 			};
 			const char *const *items = sAdminMenu ? adminItems : mainItems;
 			const uint8_t count = MenuCount();
@@ -892,7 +911,7 @@ void MENU_PAGER_Draw(void)
 			break;
 
 		case MENU_PAGER_ALARM_START:
-			GFX_Text(0, 0, "ALARM START");
+			GFX_Text(0, 0, "ALARM DELAY");
 			GFX_Text(0, 1, "Squelch closed");
 			GFX_Text(0, 2, "After 7s quiet");
 			GFX_Text(112, gSettingsPager.alarm_start == ALARM_START_SQUELCH ? 1 : 2, "*");
@@ -944,7 +963,7 @@ void MENU_PAGER_Draw(void)
 				"5 s", "10 s", "20 s", "30 s", "60 s", "Always on",
 			};
 			const uint8_t current = SETTINGS_PAGER_GetBacklightTime();
-			GFX_Text(0, 0, "DISPLAY LIGHT");
+			GFX_Text(0, 0, "DISPLAY TIME");
 			GFX_Text(0, 2, labels[current]);
 			GFX_Text(0, 4, "UP/DN=Change");
 			GFX_Text(0, 5, "after last key");
@@ -971,6 +990,15 @@ void MENU_PAGER_Draw(void)
 			GFX_Text(0, 7, "EXIT=Back");
 			break;
 		}
+
+		case MENU_PAGER_MODE_SWITCH:
+			GFX_Text(0, 0, "ALLOW MODE SWITCH");
+			GFX_Text(0, 1, "Not allowed");
+			GFX_Text(0, 2, "Allowed");
+			GFX_Text(112, SETTINGS_PAGER_GetModeSwitching() ? 2 : 1, "*");
+			GFX_Text(0, 4, "UP/DN=Change");
+			GFX_Text(0, 7, "EXIT=Back");
+			break;
 
 		case MENU_PAGER_BATTERY:
 			GFX_Text(0, 0, "BATTERY DISPLAY");

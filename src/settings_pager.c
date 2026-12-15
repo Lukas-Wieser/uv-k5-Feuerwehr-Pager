@@ -470,7 +470,8 @@ void SETTINGS_PAGER_DurationText(uint8_t duration_index, char out[5])
 	out[n] = '\0';
 }
 
-#define DISPLAY_FLAG_TIME_MASK   0x0F
+#define DISPLAY_FLAG_TIME_MASK   0x07
+#define DISPLAY_FLAG_NO_MODE_SW  0x08   // set = the * key does not switch the mode
 #define DISPLAY_FLAG_SYMBOL      0x10
 #define DISPLAY_FLAG_VOL_SHIFT   5
 #define DISPLAY_FLAG_VOL_MASK    0xE0
@@ -526,6 +527,17 @@ void SETTINGS_PAGER_SetVolumeCut(uint8_t level)
 		v = level < PAGER_VOLUME_DEFAULT_CUT ? (uint8_t)(level + 1) : level;
 	gSettingsPager.display_flags =
 		(uint8_t)((DisplayFlags() & ~DISPLAY_FLAG_VOL_MASK) | (v << DISPLAY_FLAG_VOL_SHIFT));
+}
+
+bool SETTINGS_PAGER_GetModeSwitching(void)
+{
+	return (DisplayFlags() & DISPLAY_FLAG_NO_MODE_SW) == 0;
+}
+
+void SETTINGS_PAGER_SetModeSwitching(bool allowed)
+{
+	gSettingsPager.display_flags = (uint8_t)((DisplayFlags() & ~DISPLAY_FLAG_NO_MODE_SW)
+		| (allowed ? 0 : DISPLAY_FLAG_NO_MODE_SW));
 }
 
 uint16_t SETTINGS_PAGER_BacklightSeconds(uint8_t index)
