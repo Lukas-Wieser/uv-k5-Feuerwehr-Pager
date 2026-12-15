@@ -846,7 +846,7 @@ void MENU_PAGER_Draw(void)
 
 		case MENU_PAGER_MAIN: {
 			static const char *const mainItems[] = {
-				" 1-Alarm Delay", " 2-Display time", " 3-Battery", " 4-Pager volume",
+				" 1-Alarm Delay", " 2-Display time", " 3-Battery display", " 4-Pager volume",
 				" 5-Admin settings",
 			};
 			const char *adminItems[] = {
