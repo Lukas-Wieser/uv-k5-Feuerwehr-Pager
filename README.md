@@ -350,3 +350,9 @@ For issues or questions:
 2. Review existing code comments for context
 3. Test on actual hardware with known ZVEI sequences
 
+
+---
+
+## Support the project
+
+If the firmware is useful to you, you can support its development: [Buy me a coffee](https://buymeacoffee.com/lukas.wieser)
