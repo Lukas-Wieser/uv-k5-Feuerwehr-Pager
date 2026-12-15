@@ -108,7 +108,7 @@ Off after every start. Hold **\*** and press **PTT**, then enter the transmit PI
 **Untested on hardware:** transmit mode, FM radio, RX power save. Use transmitting only where you are allowed to.
 
 ### Channels
-No channel is hard-coded. Channels come from CHIRP ([instructions](tools/chirp/README.md)) or from the channel editor in the settings menu (item 12); the 5-tone sequences and the settings below can be edited there too. A firmware update never touches the channels (EEPROM 0x0000-0x1CFF).
+No channel is hard-coded. Channels come from CHIRP ([instructions](tools/chirp/README.md)) or from the channel editor in the settings menu (item 3); the 5-tone sequences and the settings below can be edited there too. A firmware update never touches the channels (EEPROM 0x0000-0x1CFF).
 
 ---
 
@@ -206,13 +206,13 @@ uint32_t elapsed = SysTick_GetTicks() - start;
 
 ### Settings Menu (long press MENU)
 
-Enter the PIN (default `1234`). UP/DOWN select (wraps around), MENU opens, or type the item number (`1` waits for a second digit: `10`, `11`). EXIT leaves.
+Items 5, 9, 10 and 11 open without a PIN; all others ask for the admin PIN (default `1234`) when it is on. UP/DOWN select (wraps around), MENU opens, or type the item number (`1` waits for a second digit: `10`, `11`). EXIT leaves.
 
 | # | Item | Notes |
 |---|---|---|
 | 1 | Mode | Radio-Mode / Pager-Mode / Pager+Radio |
 | 2 | Sequences | 16 slots: name (14 characters, multi-tap), code (5 characters 0-9 or `*` = R), alarm type (with preview), duration, active. Repeated digits are entered as such (`10112`), the firmware expects the second one as R tone (`101R2`). |
-| 3 | Channel | Select a programmed channel |
+| 3 | Channels | UP/DOWN or number choose a memory, `*` uses it as the active channel, MENU creates/edits it: name, frequency, FM/AM, width, TX shift and offset, power, CTCSS (keys `1` `2`); Delete is the last field |
 | 4 | PIN | Admin PIN on/off/new |
 | 5 | Alarm start | *Squelch closed* (default) or *After 7s quiet* |
 | 6 | Restrict channel | On: the channel is fixed, UP/DOWN and number keys do not change it (default). Off: they do |
@@ -221,7 +221,6 @@ Enter the PIN (default `1234`). UP/DOWN select (wraps around), MENU opens, or ty
 | 9 | Display light | 5 / 10 (default) / 20 / 30 / 60 s or always on |
 | 10 | Battery | Volts or symbol (no charging indication, the radio has no readable charge state) |
 | 11 | Pager volume | Lowers pager channel and alarm tones by 0 to -24 dB (default 5 of 8 bars), so the knob can stay higher for the FM radio |
-| 12 | Channels | Create, edit and delete memories on the radio: name, frequency, FM/AM, width, TX shift and offset, power, CTCSS (keys `1` `2`) |
 
 ### EEPROM Layout
 

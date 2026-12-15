@@ -18,7 +18,6 @@ typedef enum {
 	MENU_PAGER_SEQ_ALARM,      // alarm type with preview
 	MENU_PAGER_SEQ_DURATION,   // maximum alarm duration
 	MENU_PAGER_PIN_CONFIG,
-	MENU_PAGER_CHANNEL_SELECT,
 	MENU_PAGER_ALARM_START,    // when loud alarms may start
 	MENU_PAGER_CHANNEL_KEYS,   // UP/DOWN change the channel on the home screen
 	MENU_PAGER_POWER_SAVE,     // receiver sleep between listening windows

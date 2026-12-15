@@ -368,6 +368,15 @@ static bool HandleSlot(char key)
 		else
 			return true;
 	}
+	if (key == 'R') {   // * or #: use this memory as the active channel
+		RadioChannel_t channel;
+		if (sRaw.used && CHANNEL_Read(sIndex, &channel)) {
+			CHANNEL_ApplyToSettings(sIndex, &channel);
+			SETTINGS_Save();
+			RADIO_Apply();
+		}
+		return true;
+	}
 	if (key == '\r') {
 		if (sGotoLen > 0) {
 			uint16_t number = 0;
@@ -570,6 +579,8 @@ static void DrawSlot(void)
 		char name[CHANNEL_NAME_LENGTH + 1];
 		FormatName(name);
 		GFX_Text(28, 2, name[0] ? name : "(no name)");
+		if (gSettings.channel_number == sIndex + 1u)
+			GFX_Text(112, 2, "*");
 		FormatFrequency(FREQUENCY, text);
 		strcat(text, (FLAGS1 & 0x10) ? " AM" : " FM");
 		GFX_Text(0, 3, text);
@@ -585,7 +596,7 @@ static void DrawSlot(void)
 		GFX_Text(0, 7, "MENU=Go EXIT=Esc");
 	} else {
 		GFX_Text(0, 5, "UP/DN or number");
-		GFX_Text(0, 6, "MENU=Edit/New");
+		GFX_Text(0, 6, "MENU=Edit *=Use");
 		GFX_Text(0, 7, "EXIT=Back");
 	}
 }

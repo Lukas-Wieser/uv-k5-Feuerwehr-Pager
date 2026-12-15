@@ -12,7 +12,7 @@ Es können bis zu **16 Folgen** gespeichert werden. Jede Folge hat:
 
 ## Einstellen am Gerät
 
-1. **MENU** lang drücken, PIN eingeben (Standard `1234`, falls aktiviert).
+1. **MENU** lang drücken, Punkte 5, 9, 10, 11 öffnen ohne PIN, alle anderen fragen die Admin-PIN ab (Standard `1234`, falls aktiviert).
 2. **2 – Sequences** wählen. Mit **UP/DOWN** eine Zeile wählen, **MENU** öffnet den Editor.
    Die Liste zeigt `NN*CODE NAME`, `*` bedeutet aktiv.
 3. Im Editor mit **UP/DOWN** das Feld wählen, mit **MENU** bearbeiten:
@@ -34,7 +34,7 @@ Es können bis zu **16 Folgen** gespeichert werden. Jede Folge hat:
 - Ab dem ersten Alarm wird der Funkkanal wiedergegeben (solange kein Alarmton läuft) und bleibt nach dem letzten Alarm noch 5 Minuten offen. Das ist standardmäßig aktiv (`enable_post_alarm_rx`).
 - Mit AUF/AB blätterst du durch die Alarmliste: aktuelle Alarme (neueste zuerst, nummeriert, z. B. „01. Code-1"), eine Trennlinie, darunter die letzten 16 geschlossenen Alarme. Eine weitere Trennlinie steht bei mehr als 15 Minuten Abstand zwischen zwei Alarmen. Kurzes Drücken der **MENU**-Taste im Startbildschirm öffnet diese Historie erneut. Oben rechts steht das Alter des obersten Eintrags („12m ago“). Die letzten 16 Alarme liegen zusätzlich im EEPROM (0x1BD0–0x1BFF) und sind nach dem Einschalten wieder da, allerdings ohne Zeitangabe („earlier“) und ohne Ton. Nicht quittierte Alarme erscheinen erneut auf dem Alarmfenster. Ein CHIRP-Upload überschreibt diesen Speicher mit dem Stand seines Abbilds. Ein stummgeschalteter, nicht quittierter Alarm lässt die rote LED alle 2 s kurz aufblitzen, bis EXIT ihn schließt. Wurden mehrere Folgen erkannt, spielt der Alarmtyp mit der höchsten Priorität (niedrig → hoch: None, 440 Hz, 880 Hz, Woop, Wail).
 - Menüpunkt **6 – Restrict channel** (Standard: an): Ist er an, ist der Kanal fest, weder **UP/DOWN** noch die Zifferntasten wechseln ihn im Startbildschirm. Ist er aus, geht beides.
-- Menüpunkt **12 – Channels** (Tasten `1` `2`): Kanäle am Gerät anlegen, ändern und löschen. Mit UP/DOWN oder Nummer den Speicherplatz wählen, MENU öffnet die Felder: Name, Frequenz, FM/AM, Bandbreite, Sendeablage (Simplex, Plus, Minus, kein Senden) mit Offset, Leistung und CTCSS-Ton. EXIT speichert und geht zurück. Löschen steht als letztes Feld.
+- Menüpunkt **3 – Channels**: Kanal wählen sowie am Gerät anlegen, ändern und löschen. Mit UP/DOWN oder Nummer den Speicherplatz wählen, **\*** übernimmt ihn als aktiven Kanal (`*` hinter dem Namen), MENU öffnet die Felder: Name, Frequenz, FM/AM, Bandbreite, Sendeablage (Simplex, Plus, Minus, kein Senden) mit Offset, Leistung und CTCSS-Ton. EXIT speichert und geht zurück. Löschen steht als letztes Feld.
 - Menüpunkt **7 – RX power save** (Standard: aus, *experimentell, am Gerät nicht getestet*): Im Pager-Mode schläft der BK4819 bei dunklem Display 200 ms und hört dann 80 ms. Ein Träger über -97 dBm hält ihn wach, bis er 2 s lang weg war. Beginnt eine Sendung in einer Schlafphase, gehen höchstens die ersten ca. 250 ms verloren. Die meist doppelt gesendete Kennung kommt trotzdem an, eine nur einmal gesendete Folge, die sofort mit den Tönen beginnt, kann aber verpasst werden. Vor dem Einsatz mit der eigenen Alarmierung testen.
 
 ## Betriebsmodus umschalten und Einstellungsmenü
