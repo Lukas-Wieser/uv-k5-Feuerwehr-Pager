@@ -84,8 +84,8 @@ A short press of **\*** cycles through the three modes (stored). The current mod
 | Mode | What it does |
 |---|---|
 | **Pager-Mode** (default) | Silent. Waits for ZVEI 5-tone sequences; a match raises the alarm, afterwards the channel audio stays open for 5 minutes. |
-| **Pager+Radio** | Like Pager-Mode, but the channel audio follows the squelch all the time. |
 | **Radio-Mode** | Plain receiver, the pager function is off. |
+| **Pager+Radio** | Like Pager-Mode, but the channel audio follows the squelch all the time. |
 
 ### Home screen
 - Top row: modulation (`NFM`, `WFM`, `AM`) and squelch level at the left, battery and channel number at the right.
