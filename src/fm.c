@@ -466,7 +466,7 @@ void FM_Draw(void)
         DrawSlot(slot, (uint8_t)index);
         GFX_TextRight(LCD_WIDTH, 0, slot);
     }
-    APP_DrawBattery(index >= 0 ? LCD_WIDTH - 28 : LCD_WIDTH);
+    APP_DrawBattery(index >= 0 ? LCD_WIDTH - 35 : LCD_WIDTH);   // two blanks before the station number
     GFX_HLine(0, LCD_WIDTH - 1, 9);
 
     // frequency

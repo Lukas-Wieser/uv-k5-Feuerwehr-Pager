@@ -46,10 +46,15 @@ uint16_t BATTERY_Get10mV(void)
     return (uint16_t)((sum / SAMPLES) * 760u / sCal760);
 }
 
-bool BATTERY_IsCharging(void)
+uint16_t BATTERY_GetCurrentRaw(void)
 {
     uint32_t sum = 0;
     for (uint8_t i = 0; i < SAMPLES; i++)
         sum += sCurrent[i];
-    return sum / SAMPLES > CHARGING_CURRENT_RAW;
+    return (uint16_t)(sum / SAMPLES);
+}
+
+bool BATTERY_IsCharging(void)
+{
+    return BATTERY_GetCurrentRaw() > CHARGING_CURRENT_RAW;
 }

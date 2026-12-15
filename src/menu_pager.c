@@ -14,6 +14,7 @@
 #include "menu_pager.h"
 #include "alarm.h"
 #include "audio.h"
+#include "battery.h"
 #include "channel.h"
 #include "radio.h"
 #include "settings.h"
@@ -976,7 +977,23 @@ void MENU_PAGER_Draw(void)
 			GFX_Text(0, 1, "Volt");
 			GFX_Text(0, 2, "Symbol");
 			GFX_Text(112, SETTINGS_PAGER_GetBatterySymbol() ? 2 : 1, "*");
-			GFX_Text(0, 4, "UP/DN=Change");
+			{
+				// raw charging current: shows what the charging mark reacts to
+				char raw[16] = "I raw: ";
+				uint16_t current = BATTERY_GetCurrentRaw();
+				char digits[6];
+				uint8_t n = 0;
+				do {
+					digits[n++] = (char)('0' + current % 10);
+					current /= 10;
+				} while (current > 0 && n < 5);
+				uint8_t len = 7;
+				while (n > 0)
+					raw[len++] = digits[--n];
+				raw[len] = '\0';
+				GFX_Text(0, 4, raw);
+				GFX_Text(0, 5, BATTERY_IsCharging() ? "Charging" : "Not charging");
+			}
 			GFX_Text(0, 7, "EXIT=Back");
 			break;
 

@@ -969,7 +969,10 @@ void APP_Tick10ms(void)
         static uint16_t lastVolts;
         BATTERY_Sample();
         static bool lastCharging;
-        if (BATTERY_Get10mV() != lastVolts || BATTERY_IsCharging() != lastCharging) {
+        static uint16_t lastCurrent;
+        if (BATTERY_Get10mV() != lastVolts || BATTERY_IsCharging() != lastCharging
+            || (sPagerMenuActive && BATTERY_GetCurrentRaw() != lastCurrent)) {
+            lastCurrent = BATTERY_GetCurrentRaw();
             lastVolts = BATTERY_Get10mV();
             lastCharging = BATTERY_IsCharging();
             sDirty = true;
