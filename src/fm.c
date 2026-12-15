@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "alarm.h"
+#include "app.h"
 #include "driver/bk1080.h"
 #include "driver/eeprom.h"
 #include "driver/st7565.h"
@@ -465,6 +466,7 @@ void FM_Draw(void)
         DrawSlot(slot, (uint8_t)index);
         GFX_TextRight(LCD_WIDTH, 0, slot);
     }
+    APP_DrawBattery(index >= 0 ? LCD_WIDTH - 28 : LCD_WIDTH);
     GFX_HLine(0, LCD_WIDTH - 1, 9);
 
     // frequency

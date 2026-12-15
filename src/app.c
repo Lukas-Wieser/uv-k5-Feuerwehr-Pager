@@ -595,6 +595,24 @@ static void FormatVolts(uint16_t v10mV, char *out)
     strcat(out, "V");
 }
 
+void APP_DrawBattery(unsigned char right_x)
+{
+    char buf[12];
+    if (sLowBattery) {
+        GFX_TextRight(right_x, 0, "LOW BAT");
+    } else if (SETTINGS_PAGER_GetBatterySymbol()) {
+        const uint16_t v = BATTERY_Get10mV();
+        const uint8_t fill = v <= 640 ? 0 : (v >= 820 ? 10 : (uint8_t)((v - 640) / 18));
+        const uint8_t bx = (uint8_t)(right_x - 13);
+        GFX_Battery(bx, 0, fill);
+        if (BATTERY_IsCharging())
+            GFX_ChargeMark((uint8_t)(bx - 7), 0);
+    } else {
+        FormatVolts(BATTERY_Get10mV(), buf);
+        GFX_TextRight(right_x, 0, buf);
+    }
+}
+
 static void DrawStatusLine(void)
 {
     char buf[24];
