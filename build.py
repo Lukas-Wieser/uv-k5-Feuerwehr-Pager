@@ -37,6 +37,7 @@ SRCS = [
     "src/audio.c",
     "src/battery.c",
     "src/channel.c",
+    "src/channel_edit.c",
     "src/board.c",
     "src/console.c",
     "src/fm.c",
@@ -165,8 +166,8 @@ def main():
         print(f"\nFirmware size: {size} bytes")
 
         # Check against typical limits
-        if size > 0x8000:  # 32 KB
-            print("WARNING: Firmware larger than 32 KB")
+        if size > 0xF000:  # 60 KB application area (see linker script)
+            print("WARNING: Firmware larger than 60 KB")
 
         return 0
     else:

@@ -1,6 +1,4 @@
-# Feuerwehr ZVEI Pager Firmware - Developer README
-
-**Status:** ✅ **Core firmware compiles and links successfully**
+# Feuerwehr ZVEI Pager Firmware
 
 This is a Feuerwehr (German fire department) alarm pager firmware for the Quansheng UV-K5 radio, based on the minimal UV-K5 firmware. The system detects ZVEI 5-tone sequences and triggers an alarm with configurable parameters.
 
@@ -41,7 +39,9 @@ uv-k5-Feuerwehr-Pager/
 │   ├── fm.c/.h             # FM broadcast radio (BK1080)
 │   ├── radio.c/.h          # Receiver, squelch, transmit
 │   ├── settings_pager.c/.h # Pager-specific EEPROM settings
-│   ├── menu_pager.c/.h     # Admin menu system (PIN-protected)
+│   ├── menu_pager.c/.h     # Settings menu with admin submenu (PIN-protected)
+│   ├── channel.c/.h        # Channel memories (CHIRP layout)
+│   ├── channel_edit.c/.h   # On-device channel editor
 │   ├── version.h           # Version identifiers
 │   └── ...                 # Other app logic, fonts, graphics, etc.
 │
@@ -68,10 +68,10 @@ uv-k5-Feuerwehr-Pager/
 
 - **MCU:** DP32G030 (ARM Cortex-M0 @ 24 MHz)
 - **Radio IC:** BK4819 (RF transceiver, 18-630 MHz / 840-1300 MHz), BK1080 (FM broadcast)
-- **Memory:** ~32-64 KB Flash, ~8 KB RAM
+- **Memory:** 60 KB Flash for the application, 16 KB RAM
 - **Display:** ST7565 128x64 LCD
 - **Audio:** BK4819 integrated audio DAC
-- **Firmware Size:** ~33 KB flash, ~2.4 KB RAM
+- **Firmware Size:** ~37.6 KB flash, ~2.5 KB RAM
 - **Compiler:** arm-none-eabi-gcc with `-Oz` (size optimization)
 
 ---
@@ -87,10 +87,20 @@ A short press of **\*** cycles through the three modes (stored). The current mod
 | **Radio-Mode** | Plain receiver, the pager function is off. |
 | **Pager+Radio** | Like Pager-Mode, but the channel audio follows the squelch all the time. |
 
+### ZVEI 5-tone detection and sequences
+The core function: the BK4819 decodes the tones in hardware, the firmware checks the symbol stream against your stored sequences. A fire brigade is alerted by a five-tone code (ZVEI-1 tones, about 70 ms each, usually sent twice).
+
+- **Sequences:** 16 slots, each with a name (14 characters), a 5-character code, an alarm type and a duration. Only *active* slots with a complete code are matched. Edit them in the admin menu (item 2) or in CHIRP.
+- **Code entry:** digits `0`-`9`, `*` = `R` (repeat tone, 2600 Hz). A digit that repeats directly is sent as R, so enter the code as announced (`30112`); the firmware compares it as `301R2`.
+- **Detection:** a sequence matches when five symbols arrive in a row with 30-150 ms between symbols and at most 450 ms in total, and the signal is stronger than -97 dBm (weaker noise hits are ignored). Both sends of a doubled sequence are detected; several sequences in one alarm are all listed.
+- **When:** in *Pager-Mode* and *Pager+Radio*, on the selected channel. *Radio-Mode* does not decode.
+- **Alarm per sequence:** type (440 Hz beeps, 880 Hz beeps, Woop, Wail, None = silent but blinking) and duration (5-60 s). With several matches the type with the highest priority plays.
+
+Details and the exact editor keys: [ZVEI_5TON_EINSTELLUNG.md](ZVEI_5TON_EINSTELLUNG.md) (German).
+
 ### Home screen
 - Top row: modulation (`NFM`, `WFM`, `AM`) and squelch level at the left, battery and channel number at the right.
-- **Number keys** type a channel number (1-200); it is applied after the third digit or a short pause, EXIT cancels.
-- **UP/DOWN** change the channel if enabled in the menu (hold = fast). The side keys change the squelch (`SQ0` = open).
+- **Number keys** type a channel number (1-200); it is applied after the third digit or a short pause, EXIT cancels. **UP/DOWN** change the channel (hold = fast). Both only if "Lock channel" is off. The side keys change the squelch (`SQ0` = open).
 - **MENU** short: alarm list. **MENU** long: settings menu (PIN, default `1234`, change it before real use).
 - **F** short: FM radio. **F** long: key lock (`LOCK`). EXIT and PTT still silence an alarm while locked.
 
@@ -109,7 +119,7 @@ Off after every start. Hold **\*** and press **PTT**, then enter the transmit PI
 **Untested on hardware:** transmit mode, FM radio, RX power save. Use transmitting only where you are allowed to.
 
 ### Channels
-No channel is hard-coded. Channels, names, modulation and bandwidth come from CHIRP ([instructions](tools/chirp/README.md)); the 5-tone sequences and the settings below can be edited there too. A firmware update never touches the channels (EEPROM 0x0000-0x1CFF).
+No channel is hard-coded. Channels come from CHIRP ([instructions](tools/chirp/README.md)) or from the channel editor in the settings menu (admin menu, item 3); the 5-tone sequences and the settings below can be edited there too. A firmware update never touches the channels (EEPROM 0x0000-0x1CFF).
 
 ---
 
@@ -207,29 +217,35 @@ uint32_t elapsed = SysTick_GetTicks() - start;
 
 ### Settings Menu (long press MENU)
 
-Enter the PIN (default `1234`). UP/DOWN select (wraps around), MENU opens, or type the item number (`1` waits for a second digit: `10`, `11`). EXIT leaves.
+The menu opens without a PIN: UP/DOWN select (wraps around), MENU opens, or type the item number. EXIT leaves.
+
+| # | Item | Notes |
+|---|---|---|
+| 1 | Alarm start | *Squelch closed* (default) or *After 7s quiet* |
+| 2 | Display light | 5 / 10 (default) / 20 / 30 / 60 s or always on |
+| 3 | Battery | Volts or symbol (no charging indication, the radio has no readable charge state) |
+| 4 | Pager volume | Lowers pager channel and alarm tones by 0 to -24 dB (default 5 of 8 bars), so the knob can stay higher for the FM radio |
+| 5 | Admin settings | Asks for the admin PIN (default `1234`, if enabled), then opens the admin menu |
+
+Admin menu:
 
 | # | Item | Notes |
 |---|---|---|
 | 1 | Mode | Radio-Mode / Pager-Mode / Pager+Radio |
 | 2 | Sequences | 16 slots: name (14 characters, multi-tap), code (5 characters 0-9 or `*` = R), alarm type (with preview), duration, active. Repeated digits are entered as such (`10112`), the firmware expects the second one as R tone (`101R2`). |
-| 3 | Channel | Select a programmed channel |
+| 3 | Channels | UP/DOWN (hold = fast) or number choose a memory, `*` uses it as the active channel, MENU creates/edits it: name, frequency, FM/AM, width, TX shift and offset, power, CTCSS (keys `1` `2`); Delete is the last field |
 | 4 | PIN | Admin PIN on/off/new |
-| 5 | Alarm start | *Squelch closed* (default) or *After 7s quiet* |
-| 6 | UP/DN channel | UP/DOWN change the channel on the home screen (default off) |
-| 7 | RX power save | Experimental, default off: receiver naps while the display is dark |
-| 8 | TX PIN | Transmit PIN (default `0000`) |
-| 9 | Display light | 5 / 10 (default) / 20 / 30 / 60 s or always on |
-| 10 | Battery | Volts or symbol (no charging indication, the radio has no readable charge state) |
-| 11 | Pager volume | Lowers pager channel and alarm tones by 0 to -24 dB (default 5 of 8 bars), so the knob can stay higher for the FM radio |
+| 5 | Lock channel | On: the channel is fixed, UP/DOWN and number keys do not change it (default). Off: they do |
+| 6 | RX power save | Experimental, default off: receiver naps while the display is dark |
+| 7 | TX PIN | Transmit PIN (default `0000`) |
 
 ### EEPROM Layout
 
 ```
 Address     Size    Purpose
-0x0000      0x1D00  CHIRP channel memories and radio configuration
+0x0000      0x1D00  CHIRP channel memories and radio configuration (0x1BD0-0x1BFF: persistent alarm list)
 0x1D00      16B     Pager radio settings
-0x1D10      0xF0    Pager settings, layout v2 (mode, PIN, 16 sequences); v1 is migrated automatically
+0x1D10      0xF0    Pager settings, layout v2 (mode, PIN, 16 sequences, display flags); v1 is migrated automatically
 0x1E00      512B    Factory calibration (read-only)
 ```
 
@@ -252,7 +268,7 @@ Address     Size    Purpose
 - `-Oz` (size) preferred over `-O2` (speed) due to embedded constraints
 - No LTO (link-time optimization) due to complexity
 - Aggressive dead-code elimination via `--gc-sections`
-- Size limit: Keep binary under 20 KB if possible
+- Size limit: 60 KB (linker script); currently ~38 KB
 
 ---
 
@@ -261,7 +277,7 @@ Address     Size    Purpose
 Before deploying to hardware:
 
 - [ ] Code compiles with zero warnings (`python3 build.py`)
-- [ ] Firmware size is reasonable (~15 KB)
+- [ ] Firmware size is reasonable (under 60 KB)
 - [ ] All functions have proper error handling
 - [ ] No memory leaks (static allocation only)
 - [ ] 10ms tick timing is maintained
@@ -333,9 +349,3 @@ For issues or questions:
 2. Review existing code comments for context
 3. Test on actual hardware with known ZVEI sequences
 
----
-
-**Last Updated:** 2026-12-12
-**Firmware Version:** 1.0.0 (alpha)
-**Binary Size:** 16,444 bytes
-**Status:** ✅ **Compiles & Links Successfully - Ready for Hardware Testing**

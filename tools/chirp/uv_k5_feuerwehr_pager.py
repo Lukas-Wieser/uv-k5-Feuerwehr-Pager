@@ -219,7 +219,8 @@ class UVK5FeuerwehrPagerRadio(uvk5.UVK5Radio):
         elif name == "pager.alarm_start":
             self._pager_write(_OFFSET_ALARM_START, int(value))
         elif name == "pager.channel_switch" and version == 3:
-            self._pager_write(_OFFSET_CHANNEL_SWITCH, 1 if bool(value) else 0)
+            # the setting is "restrict channel change"; the firmware byte means "allowed"
+            self._pager_write(_OFFSET_CHANNEL_SWITCH, 0 if bool(value) else 1)
         elif name == "pager.rx_power_save" and version == 3:
             self._pager_write(_OFFSET_RX_POWER_SAVE, 1 if bool(value) else 0)
         elif name == "pager.backlight_time" and version == 3:
@@ -327,9 +328,9 @@ class UVK5FeuerwehrPagerRadio(uvk5.UVK5Radio):
             _list_value(_ALARM_START_NAMES, start_mode, 1)))
         if version == 3:
             group.append(chirp_settings.RadioSetting(
-                "pager.channel_switch", "Kanalwechsel mit AUF/AB im Startbildschirm",
+                "pager.channel_switch", "Kanalwechsel sperren (AUF/AB und Ziffern)",
                 chirp_settings.RadioSettingValueBoolean(
-                    data[_OFFSET_CHANNEL_SWITCH] == 1)))
+                    data[_OFFSET_CHANNEL_SWITCH] != 1)))
             group.append(chirp_settings.RadioSetting(
                 "pager.rx_power_save", "Empfaenger-Sparmodus (experimentell)",
                 chirp_settings.RadioSettingValueBoolean(

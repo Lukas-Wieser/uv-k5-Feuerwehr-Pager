@@ -15,6 +15,7 @@
 #include "alarm.h"
 #include "audio.h"
 #include "channel.h"
+#include "channel_edit.h"
 #include "radio.h"
 #include "settings.h"
 #include "settings_pager.h"
@@ -24,7 +25,7 @@
 
 #define ALARM_PREVIEW_MS      3000
 #define LIST_ROWS             6
-#define MAIN_ITEM_COUNT       11
+#define ADMIN_ITEM             11   // item id of the admin submenu
 #define MAIN_ROWS             6   // pages 1-6, page 0 holds the title, page 7 the hint
 #define EDIT_FIELD_COUNT      5
 #define FIELD_NAME            0
@@ -56,8 +57,6 @@ typedef struct {
 	char tap_key;       // last digit key of the multi-tap input (0 = none)
 	uint8_t tap_index;
 
-	uint8_t channel_index;
-	bool channel_found;
 } MenuPagerContext_t;
 
 static MenuPagerContext_t sMenuContext = {
@@ -162,19 +161,6 @@ static void NameSave(void)
 }
 
 // ---------------------------------------------------------------- handlers
-
-static void OpenChannelSelect(void)
-{
-	sMenuContext.channel_index = gSettings.channel_number > 0
-		? gSettings.channel_number - 1 : 0;
-	sMenuContext.channel_found = CHANNEL_Read(sMenuContext.channel_index, &(RadioChannel_t){0});
-	if (!sMenuContext.channel_found) {
-		RadioChannel_t channel;
-		sMenuContext.channel_found = CHANNEL_FindNext(
-			sMenuContext.channel_index, 1, &sMenuContext.channel_index, &channel);
-	}
-	sMenuContext.state = MENU_PAGER_CHANNEL_SELECT;
-}
 
 static bool HandleSequenceList(char key)
 {
@@ -364,24 +350,38 @@ static bool HandleSequenceDuration(char key)
 	return key == '+' || key == '-';
 }
 
-static bool sDigitPending;   // "1" typed in the main menu, waiting for 0 / 1 (items 10, 11)
+static bool sAdminMenu;   // the admin submenu is shown instead of the main menu
+
+// Item ids (see OpenItem) shown in each menu
+static const uint8_t sMainIds[]  = { 4, 8, 9, 10, ADMIN_ITEM };
+static const uint8_t sAdminIds[] = { 0, 1, 2, 3, 5, 6, 7 };
+
+static uint8_t MenuCount(void)
+{
+	return sAdminMenu ? (uint8_t)sizeof(sAdminIds) : (uint8_t)sizeof(sMainIds);
+}
+
+static void ShowMenu(bool admin)
+{
+	sAdminMenu = admin;
+	sMenuContext.main_sel = 0;
+	sMenuContext.main_top = 0;
+}
 
 void MENU_PAGER_Init(void)
 {
 	memset(&sMenuContext, 0, sizeof(sMenuContext));
-	sDigitPending = false;
-	sMenuContext.pin_authenticated = false;
+	sAdminMenu = false;
 
-	if (gSettingsPager.admin_pin.enabled) {
-		sMenuContext.state = MENU_PAGER_PIN_ENTRY;
-	} else {
-		sMenuContext.pin_authenticated = true;
-		sMenuContext.state = MENU_PAGER_MAIN;
-	}
+	// The main menu is always reachable; the admin submenu asks for the PIN when it is on.
+	sMenuContext.pin_authenticated = !gSettingsPager.admin_pin.enabled;
+	sMenuContext.state = MENU_PAGER_MAIN;
 }
 
+static uint8_t sPendingItem;
+
 // Open an item of the main menu (0 .. MAIN_ITEM_COUNT-1)
-static void OpenMainItem(uint8_t item)
+static void OpenItem(uint8_t item)
 {
 	switch (item) {
 	case 0:
@@ -391,7 +391,8 @@ static void OpenMainItem(uint8_t item)
 		sMenuContext.state = MENU_PAGER_SEQ_LIST;
 		break;
 	case 2:
-		OpenChannelSelect();
+		CHEDIT_Open();
+		sMenuContext.state = MENU_PAGER_CHANNELS;
 		break;
 	case 3:
 		sMenuContext.pin_new = false;
@@ -420,9 +421,25 @@ static void OpenMainItem(uint8_t item)
 	case 10:
 		sMenuContext.state = MENU_PAGER_VOLUME;
 		break;
+	case ADMIN_ITEM:
+		ShowMenu(true);
+		break;
 	default:
 		break;
 	}
+}
+
+static void OpenMainItem(uint8_t sel)
+{
+	const uint8_t item = sAdminMenu ? sAdminIds[sel] : sMainIds[sel];
+	if (item == ADMIN_ITEM && !sMenuContext.pin_authenticated) {
+		sPendingItem = item;
+		sMenuContext.pin_index = 0;
+		sMenuContext.pin_error = false;
+		sMenuContext.state = MENU_PAGER_PIN_ENTRY;
+		return;
+	}
+	OpenItem(item);
 }
 
 bool MENU_PAGER_HandleKey(char key)
@@ -441,7 +458,9 @@ bool MENU_PAGER_HandleKey(char key)
 					// Validate PIN
 					if (SETTINGS_PAGER_ValidatePIN(sMenuContext.pin_entry)) {
 						sMenuContext.pin_authenticated = true;
+						sMenuContext.pin_index = 0;
 						sMenuContext.state = MENU_PAGER_MAIN;
+						OpenItem(sPendingItem);
 					} else {
 						// Wrong PIN - reset
 						sMenuContext.pin_index = 0;
@@ -454,74 +473,39 @@ bool MENU_PAGER_HandleKey(char key)
 					sMenuContext.pin_index--;
 				}
 				return true;
-			} else if (key == '\x1B') {  // Escape
-				sMenuContext.state = MENU_PAGER_IDLE;
+			} else if (key == '\x1B') {  // Escape: back to the menu
+				sMenuContext.state = MENU_PAGER_MAIN;
 				sMenuContext.pin_index = 0;
+				sMenuContext.pin_error = false;
 				return true;
 			}
 			break;
 
 		case MENU_PAGER_MAIN:
-			if (key >= '0' && key <= '9') {   // item by number; "1" waits for a second digit (10, 11)
-				if (sDigitPending) {
-					sDigitPending = false;
-					if (key == '0' || key == '1') {
-						sMenuContext.main_sel = (uint8_t)(key == '0' ? 9 : 10);
-						OpenMainItem(sMenuContext.main_sel);
-						return true;
-					}
-					// any other digit: item 1 is not wanted, that digit is
-				}
-				if (key == '1') {
-					sDigitPending = true;
-					sMenuContext.main_sel = 0;
-					return true;
-				}
-				if (key >= '2') {
+			if (key >= '1' && key <= '9') {   // item by number
+				if ((uint8_t)(key - '1') < MenuCount()) {
 					sMenuContext.main_sel = (uint8_t)(key - '1');
 					OpenMainItem(sMenuContext.main_sel);
 				}
 				return true;
 			} else if (key == '+') {                           // UP, wraps around
-				sDigitPending = false;
 				sMenuContext.main_sel = sMenuContext.main_sel > 0
-					? (uint8_t)(sMenuContext.main_sel - 1) : (uint8_t)(MAIN_ITEM_COUNT - 1);
+					? (uint8_t)(sMenuContext.main_sel - 1) : (uint8_t)(MenuCount() - 1);
 				return true;
 			} else if (key == '-') {                           // DOWN, wraps around
-				sDigitPending = false;
-				sMenuContext.main_sel = sMenuContext.main_sel + 1 < MAIN_ITEM_COUNT
+				sMenuContext.main_sel = sMenuContext.main_sel + 1 < MenuCount()
 					? (uint8_t)(sMenuContext.main_sel + 1) : 0;
 				return true;
 			} else if (key == '\r') {                          // MENU opens the selection
-				sDigitPending = false;
 				OpenMainItem(sMenuContext.main_sel);
 				return true;
-			} else if (key == '\x1B') {  // Escape - exit menu
-				sDigitPending = false;
-				sMenuContext.state = MENU_PAGER_IDLE;
-				sMenuContext.pin_authenticated = false;
-				return true;
-			}
-			break;
-
-		case MENU_PAGER_CHANNEL_SELECT:
-			if (key == '\x1B') {
-				sMenuContext.state = MENU_PAGER_MAIN;
-				return true;
-			}
-			if (key == '+' || key == '-') {
-				RadioChannel_t channel;
-				sMenuContext.channel_found = CHANNEL_FindNext(
-					sMenuContext.channel_index, key == '+' ? 1 : -1,
-					&sMenuContext.channel_index, &channel);
-				return true;
-			}
-			if (key == '\r' && sMenuContext.channel_found) {
-				RadioChannel_t channel;
-				if (CHANNEL_Read(sMenuContext.channel_index, &channel)) {
-					CHANNEL_ApplyToSettings(sMenuContext.channel_index, &channel);
-					SETTINGS_Save();
-					RADIO_Apply();
+			} else if (key == '\x1B') {
+				if (sAdminMenu) {   // back to the main menu, on "Admin settings"
+					ShowMenu(false);
+					sMenuContext.main_sel = (uint8_t)(sizeof(sMainIds) - 1);
+				} else {            // leave the menu
+					sMenuContext.state = MENU_PAGER_IDLE;
+					sMenuContext.pin_authenticated = false;
 				}
 				return true;
 			}
@@ -575,10 +559,11 @@ bool MENU_PAGER_HandleKey(char key)
 				return true;
 			}
 			if (key == '+' || key == '-' || key == '0' || key == '1') {
+				// channel_switch 1 = channel changes allowed; the menu shows the opposite
 				if (key == '+' || key == '-') {
 					gSettingsPager.channel_switch = gSettingsPager.channel_switch ? 0 : 1;
 				} else {
-					gSettingsPager.channel_switch = key == '1' ? 1 : 0;
+					gSettingsPager.channel_switch = key == '1' ? 0 : 1;   // 1 = restrict ON
 				}
 				SETTINGS_PAGER_Save();
 				return true;
@@ -636,6 +621,13 @@ bool MENU_PAGER_HandleKey(char key)
 				return true;
 			}
 			break;
+
+		case MENU_PAGER_CHANNELS:
+			if (!CHEDIT_HandleKey(key))
+				return false;
+			if (!CHEDIT_IsActive())
+				sMenuContext.state = MENU_PAGER_MAIN;
+			return true;
 
 		case MENU_PAGER_VOLUME:
 			if (key == '\x1B') {
@@ -853,12 +845,17 @@ void MENU_PAGER_Draw(void)
 			break;
 
 		case MENU_PAGER_MAIN: {
-			const char *items[MAIN_ITEM_COUNT] = {
-				" 1-Mode", " 2-Sequences", " 3-Channel",
-				gSettingsPager.admin_pin.enabled ? " 4-PIN (ON)" : " 4-PIN (OFF)",
-				" 5-Alarm start", " 6-UP/DN channel", " 7-RX power save", " 8-TX PIN",
-				" 9-Display light", "10-Battery", "11-Pager volume",
+			static const char *const mainItems[] = {
+				" 1-Alarm start", " 2-Display light", " 3-Battery", " 4-Pager volume",
+				" 5-Admin settings",
 			};
+			const char *adminItems[] = {
+				" 1-Mode", " 2-Sequences", " 3-Channels",
+				gSettingsPager.admin_pin.enabled ? " 4-PIN (ON)" : " 4-PIN (OFF)",
+				" 5-Lock channel", " 6-RX power save", " 7-TX PIN",
+			};
+			const char *const *items = sAdminMenu ? adminItems : mainItems;
+			const uint8_t count = MenuCount();
 
 			if (sMenuContext.main_sel < sMenuContext.main_top) {
 				sMenuContext.main_top = sMenuContext.main_sel;
@@ -866,11 +863,11 @@ void MENU_PAGER_Draw(void)
 				sMenuContext.main_top = (uint8_t)(sMenuContext.main_sel - MAIN_ROWS + 1);
 			}
 
-			GFX_Text(0, 0, "SETTINGS");
-			GFX_Text(0, 7, "EXIT=Close");
+			GFX_Text(0, 0, sAdminMenu ? "ADMIN SETTINGS" : "SETTINGS");
+			GFX_Text(0, 7, sAdminMenu ? "EXIT=Back" : "EXIT=Close");
 			for (uint8_t row = 0; row < MAIN_ROWS; row++) {
 				const uint8_t item = sMenuContext.main_top + row;
-				if (item >= MAIN_ITEM_COUNT) {
+				if (item >= count) {
 					break;
 				}
 				GFX_Text(0, 1 + row, items[item]);
@@ -906,12 +903,12 @@ void MENU_PAGER_Draw(void)
 			break;
 
 		case MENU_PAGER_CHANNEL_KEYS:
-			GFX_Text(0, 0, "UP/DN CHANNEL");
+			GFX_Text(0, 0, "LOCK CHANNEL");
 			GFX_Text(0, 1, "Off");
 			GFX_Text(0, 2, "On");
-			GFX_Text(112, gSettingsPager.channel_switch ? 2 : 1, "*");
-			GFX_Text(0, 4, "On: UP/DN switch");
-			GFX_Text(0, 5, "channel at home");
+			GFX_Text(112, gSettingsPager.channel_switch ? 1 : 2, "*");
+			GFX_Text(0, 4, "On: channel is fixed,");
+			GFX_Text(0, 5, "no UP/DN, no digits");
 			GFX_Text(0, 6, "UP/DN=Change");
 			GFX_Text(0, 7, "EXIT=Back");
 			break;
@@ -954,6 +951,10 @@ void MENU_PAGER_Draw(void)
 			GFX_Text(0, 7, "EXIT=Back");
 			break;
 		}
+
+		case MENU_PAGER_CHANNELS:
+			CHEDIT_Draw();
+			break;
 
 		case MENU_PAGER_VOLUME: {
 			GFX_Text(0, 0, "PAGER VOLUME");
@@ -1038,47 +1039,14 @@ void MENU_PAGER_Draw(void)
 			}
 			break;
 
-		case MENU_PAGER_CHANNEL_SELECT: {
-			GFX_Text(0, 0, "SELECT CHANNEL");
-			if (sMenuContext.channel_found) {
-				RadioChannel_t channel;
-				if (CHANNEL_Read(sMenuContext.channel_index, &channel)) {
-					char number[4];
-					char frequency[12];
-					char mode[CHANNEL_MODE_TEXT_LENGTH];
-					uint32_t mhz = channel.frequency / 100000;
-					uint32_t fraction = channel.frequency % 100000;
-					number[0] = '0' + ((sMenuContext.channel_index + 1) / 100);
-					number[1] = '0' + (((sMenuContext.channel_index + 1) / 10) % 10);
-					number[2] = '0' + ((sMenuContext.channel_index + 1) % 10);
-					number[3] = '\0';
-					GFX_Text(0, 1, "CH");
-					GFX_Text(14, 1, number);
-					GFX_Text(42, 1, channel.name);
-					if (gSettings.channel_number == sMenuContext.channel_index + 1) {
-						GFX_Text(112, 1, "*");
-					}
-					U32ToDec(mhz, frequency, mhz >= 100 ? 3 : (mhz >= 10 ? 2 : 1));
-					strcat(frequency, ".");
-					char digits[6];
-					U32ToDec(fraction, digits, 5);
-					strcat(frequency, digits);
-					GFX_Text(0, 2, frequency);
-					CHANNEL_FormatMode(&channel, mode);
-					GFX_Text(0, 3, mode);
-					GFX_Text(0, 5, "UP/DN; MENU=SET");
-					GFX_Text(0, 7, "EXIT=Back");
-				}
-			} else {
-				GFX_Text(0, 1, "No CHIRP channels");
-				GFX_Text(0, 3, "EXIT=Back");
-			}
-			break;
-		}
-
 		default:
 			break;
 	}
+}
+
+bool MENU_PAGER_AcceptsRepeat(void)
+{
+	return sMenuContext.state == MENU_PAGER_CHANNELS && CHEDIT_AcceptsRepeat();
 }
 
 bool MENU_PAGER_IsActive(void)

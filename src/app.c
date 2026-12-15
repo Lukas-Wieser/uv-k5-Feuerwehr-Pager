@@ -478,7 +478,7 @@ static void HandleKey(KeyEvent_t ev)
 
     // Number keys on the home screen type a channel number (1..200): applied after the third
     // digit or after a short pause; EXIT cancels
-    if (!sPagerMenuActive && k <= KEY_9 && ev.type == KEV_PRESS
+    if (!sPagerMenuActive && k <= KEY_9 && ev.type == KEV_PRESS && gSettingsPager.channel_switch
         && !(gSettingsPager.mode != PAGER_MODE_DISABLED && ALARM_IsScreenVisible())) {
         if (sChanLen < 3) {
             sChanEntry[sChanLen++] = (char)('0' + (k - KEY_0));
@@ -532,7 +532,9 @@ static void HandleKey(KeyEvent_t ev)
     }
 
     if (sPagerMenuActive) {
-        if (ev.type == KEV_PRESS) {
+        if (ev.type == KEV_PRESS
+            || (ev.type == KEV_REPEAT && (k == KEY_UP || k == KEY_DOWN)
+                && MENU_PAGER_AcceptsRepeat())) {
             const char key = PagerMenuKey(k);
             if (key && MENU_PAGER_HandleKey(key)) {
                 if (!MENU_PAGER_IsActive()) {

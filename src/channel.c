@@ -99,6 +99,93 @@ bool CHANNEL_Read(uint8_t index, RadioChannel_t *channel)
 	return true;
 }
 
+void CHANNEL_ReadRaw(uint8_t index, ChannelRaw_t *raw)
+{
+	memset(raw, 0, sizeof(*raw));
+	if (index >= CHANNEL_COUNT) {
+		return;
+	}
+	EEPROM_ReadBuffer(CHANNEL_MEMORY_BASE + (uint16_t)index * CHANNEL_MEMORY_SIZE,
+					  raw->record, sizeof(raw->record));
+	EEPROM_ReadBuffer(CHANNEL_NAME_BASE + (uint16_t)index * CHANNEL_NAME_LENGTH,
+					  raw->name, sizeof(raw->name));
+	EEPROM_ReadBuffer(CHANNEL_ATTRIBUTES_BASE + index, &raw->attributes, 1);
+
+	const uint32_t frequency = (uint32_t)raw->record[0] | ((uint32_t)raw->record[1] << 8)
+		| ((uint32_t)raw->record[2] << 16) | ((uint32_t)raw->record[3] << 24);
+	raw->used = !(raw->attributes & CHANNEL_ATTR_IS_FREE) && frequency != 0
+		&& frequency != UINT32_MAX && RADIO_IsValidFrequency(frequency);
+	if (!raw->used) {
+		memset(raw, 0, sizeof(*raw));
+		const uint32_t defaults = 14500000;   // 145.000 MHz
+		memcpy(raw->record, &defaults, sizeof(defaults));
+		raw->record[CHANNEL_FLAGS_OFFSET + 1] = CHANNEL_FLAG_NARROW;
+	} else {
+		for (uint8_t i = 0; i < CHANNEL_NAME_LENGTH; i++) {
+			if (raw->name[i] == 0xFF) {
+				raw->name[i] = 0;
+			}
+		}
+	}
+}
+
+// Stock band numbers of the attribute byte
+static uint8_t BandOf(uint32_t frequency)
+{
+	if (frequency < 10800000) return 0;    // 50 MHz
+	if (frequency < 13600000) return 1;    // 108 MHz
+	if (frequency < 17400000) return 2;    // 137 MHz
+	if (frequency < 35000000) return 3;    // 200 MHz
+	if (frequency < 40000000) return 4;    // 350 MHz
+	if (frequency < 47000000) return 5;    // 400 MHz
+	return 6;                              // 470 MHz
+}
+
+void CHANNEL_WriteRaw(uint8_t index, const ChannelRaw_t *raw)
+{
+	if (index >= CHANNEL_COUNT) {
+		return;
+	}
+	const uint32_t frequency = (uint32_t)raw->record[0] | ((uint32_t)raw->record[1] << 8)
+		| ((uint32_t)raw->record[2] << 16) | ((uint32_t)raw->record[3] << 24);
+
+	const uint16_t record_address = CHANNEL_MEMORY_BASE + (uint16_t)index * CHANNEL_MEMORY_SIZE;
+	EEPROM_WriteBuffer(record_address, raw->record);
+	EEPROM_WriteBuffer(record_address + 8, raw->record + 8);
+
+	const uint16_t name_address = CHANNEL_NAME_BASE + (uint16_t)index * CHANNEL_NAME_LENGTH;
+	EEPROM_WriteBuffer(name_address, raw->name);
+	EEPROM_WriteBuffer(name_address + 8, raw->name + 8);
+
+	// the attribute bytes are written in blocks of eight: keep the neighbours
+	uint8_t block[8];
+	const uint16_t block_address = CHANNEL_ATTRIBUTES_BASE + (index & ~7u);
+	EEPROM_ReadBuffer(block_address, block, sizeof(block));
+	block[index & 7u] = (uint8_t)((raw->attributes & 0xF0) | BandOf(frequency));
+	EEPROM_WriteBuffer(block_address, block);
+}
+
+void CHANNEL_Erase(uint8_t index)
+{
+	if (index >= CHANNEL_COUNT) {
+		return;
+	}
+	uint8_t blank[16];
+	memset(blank, 0xFF, sizeof(blank));
+	const uint16_t record_address = CHANNEL_MEMORY_BASE + (uint16_t)index * CHANNEL_MEMORY_SIZE;
+	EEPROM_WriteBuffer(record_address, blank);
+	EEPROM_WriteBuffer(record_address + 8, blank + 8);
+	const uint16_t name_address = CHANNEL_NAME_BASE + (uint16_t)index * CHANNEL_NAME_LENGTH;
+	EEPROM_WriteBuffer(name_address, blank);
+	EEPROM_WriteBuffer(name_address + 8, blank + 8);
+
+	uint8_t block[8];
+	const uint16_t block_address = CHANNEL_ATTRIBUTES_BASE + (index & ~7u);
+	EEPROM_ReadBuffer(block_address, block, sizeof(block));
+	block[index & 7u] = 0xFF;
+	EEPROM_WriteBuffer(block_address, block);
+}
+
 bool CHANNEL_ApplyToSettings(uint8_t index, const RadioChannel_t *channel)
 {
 	const bool changed = gSettings.channel_number != index + 1
