@@ -506,17 +506,26 @@ void SETTINGS_PAGER_SetBatterySymbol(bool symbol)
 		(uint8_t)((DisplayFlags() & ~DISPLAY_FLAG_SYMBOL) | (symbol ? DISPLAY_FLAG_SYMBOL : 0));
 }
 
+// Stored value 0 = default (cut level 3, "5/8"); 1..7 = cut levels 0, 1, 2, 4, 5, 6, 7
 uint8_t SETTINGS_PAGER_GetVolumeCut(void)
 {
-	return (uint8_t)((DisplayFlags() & DISPLAY_FLAG_VOL_MASK) >> DISPLAY_FLAG_VOL_SHIFT);
+	const uint8_t v = (uint8_t)((DisplayFlags() & DISPLAY_FLAG_VOL_MASK) >> DISPLAY_FLAG_VOL_SHIFT);
+	if (v == 0)
+		return PAGER_VOLUME_DEFAULT_CUT;
+	return v - 1 < PAGER_VOLUME_DEFAULT_CUT ? (uint8_t)(v - 1) : v;
 }
 
 void SETTINGS_PAGER_SetVolumeCut(uint8_t level)
 {
 	if (level >= PAGER_VOLUME_LEVELS)
-		level = 0;
+		level = PAGER_VOLUME_DEFAULT_CUT;
+	uint8_t v;
+	if (level == PAGER_VOLUME_DEFAULT_CUT)
+		v = 0;
+	else
+		v = level < PAGER_VOLUME_DEFAULT_CUT ? (uint8_t)(level + 1) : level;
 	gSettingsPager.display_flags =
-		(uint8_t)((DisplayFlags() & ~DISPLAY_FLAG_VOL_MASK) | (level << DISPLAY_FLAG_VOL_SHIFT));
+		(uint8_t)((DisplayFlags() & ~DISPLAY_FLAG_VOL_MASK) | (v << DISPLAY_FLAG_VOL_SHIFT));
 }
 
 uint16_t SETTINGS_PAGER_BacklightSeconds(uint8_t index)

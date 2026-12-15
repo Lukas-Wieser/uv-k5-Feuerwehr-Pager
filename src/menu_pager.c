@@ -25,7 +25,7 @@
 #define ALARM_PREVIEW_MS      3000
 #define LIST_ROWS             6
 #define MAIN_ITEM_COUNT       11
-#define MAIN_ROWS             7   // pages 1-7, page 0 holds the title
+#define MAIN_ROWS             6   // pages 1-6, page 0 holds the title, page 7 the hint
 #define EDIT_FIELD_COUNT      5
 #define FIELD_NAME            0
 #define FIELD_CODE            1
@@ -364,9 +364,12 @@ static bool HandleSequenceDuration(char key)
 	return key == '+' || key == '-';
 }
 
+static bool sDigitPending;   // "1" typed in the main menu, waiting for 0 / 1 (items 10, 11)
+
 void MENU_PAGER_Init(void)
 {
 	memset(&sMenuContext, 0, sizeof(sMenuContext));
+	sDigitPending = false;
 	sMenuContext.pin_authenticated = false;
 
 	if (gSettingsPager.admin_pin.enabled) {
@@ -459,24 +462,42 @@ bool MENU_PAGER_HandleKey(char key)
 			break;
 
 		case MENU_PAGER_MAIN:
-			if (key >= '0' && key <= '9') {   // item by number, 0 = item 10
-				sMenuContext.main_sel = (uint8_t)(key == '0' ? 9 : key - '1');
-				OpenMainItem(sMenuContext.main_sel);
-				return true;
-			} else if (key == '+') {                           // UP
-				if (sMenuContext.main_sel > 0) {
-					sMenuContext.main_sel--;
+			if (key >= '0' && key <= '9') {   // item by number; "1" waits for a second digit (10, 11)
+				if (sDigitPending) {
+					sDigitPending = false;
+					if (key == '0' || key == '1') {
+						sMenuContext.main_sel = (uint8_t)(key == '0' ? 9 : 10);
+						OpenMainItem(sMenuContext.main_sel);
+						return true;
+					}
+					// any other digit: item 1 is not wanted, that digit is
+				}
+				if (key == '1') {
+					sDigitPending = true;
+					sMenuContext.main_sel = 0;
+					return true;
+				}
+				if (key >= '2') {
+					sMenuContext.main_sel = (uint8_t)(key - '1');
+					OpenMainItem(sMenuContext.main_sel);
 				}
 				return true;
-			} else if (key == '-') {                           // DOWN
-				if (sMenuContext.main_sel + 1 < MAIN_ITEM_COUNT) {
-					sMenuContext.main_sel++;
-				}
+			} else if (key == '+') {                           // UP, wraps around
+				sDigitPending = false;
+				sMenuContext.main_sel = sMenuContext.main_sel > 0
+					? (uint8_t)(sMenuContext.main_sel - 1) : (uint8_t)(MAIN_ITEM_COUNT - 1);
+				return true;
+			} else if (key == '-') {                           // DOWN, wraps around
+				sDigitPending = false;
+				sMenuContext.main_sel = sMenuContext.main_sel + 1 < MAIN_ITEM_COUNT
+					? (uint8_t)(sMenuContext.main_sel + 1) : 0;
 				return true;
 			} else if (key == '\r') {                          // MENU opens the selection
+				sDigitPending = false;
 				OpenMainItem(sMenuContext.main_sel);
 				return true;
 			} else if (key == '\x1B') {  // Escape - exit menu
+				sDigitPending = false;
 				sMenuContext.state = MENU_PAGER_IDLE;
 				sMenuContext.pin_authenticated = false;
 				return true;
@@ -836,8 +857,7 @@ void MENU_PAGER_Draw(void)
 				" 1-Mode", " 2-Sequences", " 3-Channel",
 				gSettingsPager.admin_pin.enabled ? " 4-PIN (ON)" : " 4-PIN (OFF)",
 				" 5-Alarm start", " 6-UP/DN channel", " 7-RX power save", " 8-TX PIN",
-				" 9-Display light", "10-Battery",   // key 0 opens item 10
-				"11-Pager volume",
+				" 9-Display light", "10-Battery", "11-Pager volume",
 			};
 
 			if (sMenuContext.main_sel < sMenuContext.main_top) {
@@ -847,7 +867,7 @@ void MENU_PAGER_Draw(void)
 			}
 
 			GFX_Text(0, 0, "SETTINGS");
-			GFX_TextRight(LCD_WIDTH, 0, "EXIT=Close");
+			GFX_Text(0, 7, "EXIT=Close");
 			for (uint8_t row = 0; row < MAIN_ROWS; row++) {
 				const uint8_t item = sMenuContext.main_top + row;
 				if (item >= MAIN_ITEM_COUNT) {

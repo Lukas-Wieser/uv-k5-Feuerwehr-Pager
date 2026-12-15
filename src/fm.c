@@ -319,14 +319,12 @@ bool FM_HandleKey(KeyEvent_t ev)
     }
 
     switch (ev.key) {
-    case KEY_EXIT:
+    case KEY_EXIT:   // closes the list or cancels an entry; F closes the radio
         if (ev.type == KEV_PRESS) {
             if (sListMode)
                 sListMode = false;
-            else if (sEntryLen > 0)
-                sEntryLen = 0;
             else
-                FM_Stop();
+                sEntryLen = 0;
         }
         return true;
 
@@ -355,10 +353,7 @@ bool FM_HandleKey(KeyEvent_t ev)
             sFArmed = true;
         else if (ev.type == KEV_RELEASE && sFArmed) {
             sFArmed = false;
-            if (sListMode)
-                sListMode = false;
-            else
-                FM_Stop();
+            FM_Stop();   // always the whole radio, also from the list
         }
         return true;
 
@@ -418,28 +413,31 @@ static void FormatFrequency(uint16_t f, char *out)
     out[n] = '\0';
 }
 
+static void DrawSlot(char *out, uint8_t slot)
+{
+    out[0] = 'M';
+    out[1] = (char)('0' + (slot + 1) / 10);
+    out[2] = (char)('0' + (slot + 1) % 10);
+    out[3] = '\0';
+}
+
 static void DrawList(void)
 {
     GFX_Text(0, 0, "STATIONS");
-    GFX_TextRight(LCD_WIDTH, 0, "hold=Del");
 
     const uint8_t rank = StationRank(sListSel);
     if (rank < sListTop)
         sListTop = rank;
-    else if (rank >= sListTop + 7)
-        sListTop = (uint8_t)(rank - 6);
+    else if (rank >= sListTop + 6)
+        sListTop = (uint8_t)(rank - 5);
 
-    for (uint8_t row = 0; row < 7; row++) {
+    for (uint8_t row = 0; row < 6; row++) {
         const uint8_t slot = NthStation((uint8_t)(sListTop + row));
         if (slot == FM_STATION_COUNT)
             break;
         char line[24];
-        uint8_t m = 0;
-        line[m++] = 'M';
-        AppendDigit(line, &m, (uint8_t)((slot + 1) / 10));
-        AppendDigit(line, &m, (uint8_t)((slot + 1) % 10));
-        line[m++] = ' ';
-        line[m] = '\0';
+        DrawSlot(line, slot);
+        strcat(line, " ");
         char f[8];
         FormatFrequency(sStation[slot], f);
         strcat(line, f);
@@ -448,6 +446,7 @@ static void DrawList(void)
         if (slot == sListSel)
             GFX_InvertPage((uint8_t)(1 + row), 0, LCD_WIDTH - 1);
     }
+    GFX_Text(0, 7, sNoticeTicks > 0 ? sNotice : "MENU hold=Delete");
 }
 
 void FM_Draw(void)
@@ -457,10 +456,18 @@ void FM_Draw(void)
         DrawList();
         return;
     }
+
+    // header: title, number of the station if the frequency is stored
     GFX_Text(0, 0, "FM RADIO");
     const int8_t index = FindStation(sFrequency);
+    if (index >= 0) {
+        char slot[4];
+        DrawSlot(slot, (uint8_t)index);
+        GFX_TextRight(LCD_WIDTH, 0, slot);
+    }
     GFX_HLine(0, LCD_WIDTH - 1, 9);
 
+    // frequency
     char text[8];
     uint8_t n = 0;
     if (sEntryLen > 0) {
@@ -471,32 +478,28 @@ void FM_Draw(void)
     } else {
         FormatFrequency(sFrequency, text);
     }
-    GFX_BigText(10, 2, text);
+    GFX_BigText(14, 2, text);
     GFX_Text(94, 3, "MHz");
 
-    // stored or not
-    if (index >= 0) {
-        char slot[24] = "STORED M";
-        uint8_t m = 8;
-        AppendDigit(slot, &m, (uint8_t)((index + 1) / 10));
-        AppendDigit(slot, &m, (uint8_t)((index + 1) % 10));
-        slot[m] = '\0';
-        GFX_Text(0, 4, slot);
-    } else {
-        GFX_Text(0, 4, "not stored");
-    }
-
+    // signal bar or seek state
     if (sSeekDir != 0) {
         GFX_Text(0, 5, "Seeking...");
     } else {
-        // signal strength bar
         const uint8_t level = sStatus.rssi > 60 ? 60 : sStatus.rssi;
-        const uint8_t width = (uint8_t)(level * 100 / 60);
+        const uint8_t width = (uint8_t)(level * 90 / 60);
         GFX_Text(0, 5, "RSSI");
-        GFX_HLine(30, 30 + width, 41);
-        GFX_HLine(30, 30 + width, 42);
-        GFX_HLine(30, 30 + width, 43);
+        GFX_HLine(32, (uint8_t)(32 + width), 41);
+        GFX_HLine(32, (uint8_t)(32 + width), 42);
+        GFX_HLine(32, (uint8_t)(32 + width), 43);
     }
-    GFX_Text(0, 6, sSeekPref > 0 ? "*=Seek UP  F=Off" : "*=Seek DN  F=Off");
-    GFX_Text(0, 7, sNoticeTicks > 0 ? sNotice : "MENU:List hold:Add");
+
+    // keys
+    GFX_Text(0, 6, sSeekPref > 0 ? "*=Seek UP" : "*=Seek DN");
+    GFX_TextRight(LCD_WIDTH, 6, "F=Off");
+    if (sNoticeTicks > 0) {
+        GFX_Text(0, 7, sNotice);
+    } else {
+        GFX_Text(0, 7, "MENU=List");
+        GFX_TextRight(LCD_WIDTH, 7, index >= 0 ? "hold=Del" : "hold=Save");
+    }
 }

@@ -70,9 +70,10 @@ void    SETTINGS_PAGER_SetBacklightTime(uint8_t index);
 // Seconds for an index, 0 for always on
 uint16_t SETTINGS_PAGER_BacklightSeconds(uint8_t index);
 
-// Volume of the pager channel and the alarm tones, relative to the FM radio: level 0 = full,
-// higher levels attenuate by PAGER_VOLUME_CUT_DB[level] dB (bits 5-7 of display_flags)
+// Volume of the pager channel and the alarm tones, relative to the FM radio: cut level 0 = full,
+// higher levels attenuate more (see radio.c), default level 3 (bits 5-7 of display_flags)
 #define PAGER_VOLUME_LEVELS 8
+#define PAGER_VOLUME_DEFAULT_CUT 3   // 5 of 8 bars, -9 dB
 uint8_t SETTINGS_PAGER_GetVolumeCut(void);
 void    SETTINGS_PAGER_SetVolumeCut(uint8_t level);
 

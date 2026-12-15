@@ -113,6 +113,13 @@ def _encode_name_v3(entry, name):
     return stream.to_bytes(14, "little")
 
 
+def _volume_level(stored):
+    """Stored volume bits to cut level (0 = default level 3, firmware setting)."""
+    if stored == 0:
+        return 3
+    return stored - 1 if stored - 1 < 3 else stored
+
+
 def _list_value(options, index, default):
     if not 0 <= index < len(options):
         index = default
@@ -226,7 +233,9 @@ class UVK5FeuerwehrPagerRadio(uvk5.UVK5Radio):
         elif name == "pager.volume_cut" and version == 3:
             flags = self._pager_read(_OFFSET_DISPLAY_FLAGS)
             flags = 0 if flags == 0xFF else flags
-            self._pager_write(_OFFSET_DISPLAY_FLAGS, (flags & 0x1F) | (int(value) << 5))
+            level = int(value)
+            stored = 0 if level == 3 else (level + 1 if level < 3 else level)
+            self._pager_write(_OFFSET_DISPLAY_FLAGS, (flags & 0x1F) | (stored << 5))
         elif name.startswith("pager.seq"):
             number, _, field = name[len("pager.seq"):].partition(".")
             if not number.isdigit() or not 1 <= int(number) <= _SEQUENCE_COUNT:
@@ -334,7 +343,7 @@ class UVK5FeuerwehrPagerRadio(uvk5.UVK5Radio):
                 _list_value(_BACKLIGHT_NAMES, time_index, 1)))
             group.append(chirp_settings.RadioSetting(
                 "pager.volume_cut", "Lautstaerke Pagerkanal und Alarmtoene",
-                _list_value(_VOLUME_NAMES, flags >> 5, 0)))
+                _list_value(_VOLUME_NAMES, _volume_level(flags >> 5), 3)))
             group.append(chirp_settings.RadioSetting(
                 "pager.battery_symbol", "Akkuanzeige",
                 _list_value(_BATTERY_NAMES, 1 if flags & 0x10 else 0, 0)))
