@@ -846,7 +846,7 @@ void MENU_PAGER_Draw(void)
 
 		case MENU_PAGER_MAIN: {
 			static const char *const mainItems[] = {
-				" 1-Alarm start", " 2-Display light", " 3-Battery", " 4-Pager volume",
+				" 1-Alarm Delay", " 2-Display light", " 3-Battery", " 4-Pager volume",
 				" 5-Admin settings",
 			};
 			const char *adminItems[] = {
@@ -892,7 +892,7 @@ void MENU_PAGER_Draw(void)
 			break;
 
 		case MENU_PAGER_ALARM_START:
-			GFX_Text(0, 0, "ALARM START");
+			GFX_Text(0, 0, "ALARM DELAY");
 			GFX_Text(0, 1, "Squelch closed");
 			GFX_Text(0, 2, "After 7s quiet");
 			GFX_Text(112, gSettingsPager.alarm_start == ALARM_START_SQUELCH ? 1 : 2, "*");

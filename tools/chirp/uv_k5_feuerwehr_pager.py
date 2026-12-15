@@ -324,7 +324,7 @@ class UVK5FeuerwehrPagerRadio(uvk5.UVK5Radio):
                 bool(data[_OFFSET_POST_ALARM_RX]))))
         start_mode = data[_OFFSET_ALARM_START]
         group.append(chirp_settings.RadioSetting(
-            "pager.alarm_start", "Alarmstart",
+            "pager.alarm_start", "Alarmverzögerung",
             _list_value(_ALARM_START_NAMES, start_mode, 1)))
         if version == 3:
             group.append(chirp_settings.RadioSetting(

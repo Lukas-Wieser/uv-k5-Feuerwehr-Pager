@@ -12,7 +12,7 @@ Es können bis zu **16 Folgen** gespeichert werden. Jede Folge hat:
 
 ## Einstellen am Gerät
 
-1. **MENU** lang drücken. Das Menü öffnet ohne PIN (Alarm start, Display light, Battery, Pager volume). Alles Weitere steht unter **5 – Admin settings**, das die Admin-PIN abfragt (Standard `1234`, falls aktiviert). Die folgenden Nummern beziehen sich auf das Admin-Menü, außer bei Alarm start.
+1. **MENU** lang drücken. Das Menü öffnet ohne PIN (Alarm Delay, Display light, Battery, Pager volume). Alles Weitere steht unter **5 – Admin settings**, das die Admin-PIN abfragt (Standard `1234`, falls aktiviert). Die folgenden Nummern beziehen sich auf das Admin-Menü, außer bei Alarm Delay.
 2. Im Admin-Menü **2 – Sequences** wählen. Mit **UP/DOWN** eine Zeile wählen, **MENU** öffnet den Editor.
    Die Liste zeigt `NN*CODE NAME`, `*` bedeutet aktiv.
 3. Im Editor mit **UP/DOWN** das Feld wählen, mit **MENU** bearbeiten:
@@ -21,7 +21,7 @@ Es können bis zu **16 Folgen** gespeichert werden. Jede Folge hat:
    - **Alarm:** **UP/DOWN** wechselt den Typ und spielt ihn zur Probe ab, **MENU** spielt erneut ab.
    - **Time:** **UP** länger, **DOWN** kürzer.
    - **Active:** schaltet die Folge ein oder aus (nur mit vollständigem Code).
-4. Menüpunkt **1 – Alarm start** (mit **UP/DOWN** umschalten): *Squelch closed* = lauter Alarm, sobald die Rauschsperre mindestens 1 s geschlossen ist, also niemand auf dem Kanal spricht (Standard; nur mit Squelch-Stufe > 0, spätestens nach 60 s, damit der Alarm bei dauerbelegtem Kanal nicht ausbleibt). *After 7s quiet* = lauter Alarm nach 7 s ohne weitere Folge.
+4. Menüpunkt **1 – Alarm Delay** (mit **UP/DOWN** umschalten): *Squelch closed* = lauter Alarm, sobald die Rauschsperre mindestens 1 s geschlossen ist, also niemand auf dem Kanal spricht (Standard; nur mit Squelch-Stufe > 0, spätestens nach 60 s, damit der Alarm bei dauerbelegtem Kanal nicht ausbleibt). *After 7s quiet* = lauter Alarm nach 7 s ohne weitere Folge.
 5. **EXIT** geht jeweils eine Ebene zurück. Änderungen werden sofort im EEPROM gespeichert.
 
 ## Verhalten bei einem Alarm

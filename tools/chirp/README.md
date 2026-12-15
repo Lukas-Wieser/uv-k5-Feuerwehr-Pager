@@ -18,7 +18,7 @@ with a firmware-specific CHIRP module so the firmware is identified correctly.
    Radio**.
 
 The driver's **Settings** tab has two pages: **Feuerwehr Pager** (mode, post-alarm
-reception, alarm start; the PIN state is shown read-only) and **5-Ton-Folgen**
+reception, alarm delay; the PIN state is shown read-only) and **5-Ton-Folgen**
 (16 sequences, each with name, code, alarm type, alarm duration and active flag).
 Codes are entered as five characters `0-9` or `R`, `-----` means empty.
 As on the radio, a repeated digit is sent as `R`; enter `30112` or `301R2` as
