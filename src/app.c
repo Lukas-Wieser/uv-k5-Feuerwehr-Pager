@@ -706,13 +706,13 @@ static void DrawChannelHome(void)
     if (sTxMode)
         strcat(flags, sLocked ? " TX-ON" : "TX-ON");
     if (flags[0])
-        GFX_Text(0, 5, flags);
+        GFX_Text((uint8_t)((LCD_WIDTH - GFX_TextWidth(flags)) / 2), 5, flags);
 
     if (sNoticeTicks) {
         const uint8_t width = GFX_TextWidth(sNotice);
         GFX_Text(width < LCD_WIDTH ? (LCD_WIDTH - width) / 2 : 0, 6, sNotice);
     } else if (gSettingsPager.mode == PAGER_MODE_LISTENING) {
-        GFX_Text(0, 6, "LISTENING");
+        GFX_Text((uint8_t)((LCD_WIDTH - GFX_TextWidth("LISTENING")) / 2), 6, "LISTENING");
     }
 }
 
