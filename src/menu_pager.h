@@ -26,6 +26,7 @@ typedef enum {
 	MENU_PAGER_BACKLIGHT,      // display light on-time
 	MENU_PAGER_BATTERY,        // battery as volts or symbol
 	MENU_PAGER_VOLUME,         // volume of the pager channel and alarms
+	MENU_PAGER_CHANNELS,       // channel editor (channel_edit.c)
 } MenuPagerState_t;
 
 // Initialize pager menu system

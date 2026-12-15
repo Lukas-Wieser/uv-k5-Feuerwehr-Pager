@@ -24,6 +24,19 @@ typedef struct {
 } RadioChannel_t;
 
 bool CHANNEL_Read(uint8_t index, RadioChannel_t *channel);
+
+// The memory as stored (CHIRP UV-K5 layout), for the channel editor. A free memory is
+// returned with defaults (145.000 MHz, FM, narrow) and used = false.
+typedef struct {
+	uint8_t record[16];                 // frequency, offset, tones, flags
+	uint8_t name[CHANNEL_NAME_LENGTH];  // zero padded
+	uint8_t attributes;
+	bool    used;
+} ChannelRaw_t;
+
+void CHANNEL_ReadRaw(uint8_t index, ChannelRaw_t *raw);
+void CHANNEL_WriteRaw(uint8_t index, const ChannelRaw_t *raw);   // marks the memory as used
+void CHANNEL_Erase(uint8_t index);
 bool CHANNEL_FindNext(uint8_t start_index, int direction, uint8_t *index, RadioChannel_t *channel);
 
 // Copy a channel's tuning (number, frequency, modulation, bandwidth) into gSettings.

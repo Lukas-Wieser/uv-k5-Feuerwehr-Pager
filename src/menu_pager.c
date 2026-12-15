@@ -15,6 +15,7 @@
 #include "alarm.h"
 #include "audio.h"
 #include "channel.h"
+#include "channel_edit.h"
 #include "radio.h"
 #include "settings.h"
 #include "settings_pager.h"
@@ -24,7 +25,7 @@
 
 #define ALARM_PREVIEW_MS      3000
 #define LIST_ROWS             6
-#define MAIN_ITEM_COUNT       11
+#define MAIN_ITEM_COUNT       12
 #define MAIN_ROWS             6   // pages 1-6, page 0 holds the title, page 7 the hint
 #define EDIT_FIELD_COUNT      5
 #define FIELD_NAME            0
@@ -420,6 +421,10 @@ static void OpenMainItem(uint8_t item)
 	case 10:
 		sMenuContext.state = MENU_PAGER_VOLUME;
 		break;
+	case 11:
+		CHEDIT_Open();
+		sMenuContext.state = MENU_PAGER_CHANNELS;
+		break;
 	default:
 		break;
 	}
@@ -465,8 +470,8 @@ bool MENU_PAGER_HandleKey(char key)
 			if (key >= '0' && key <= '9') {   // item by number; "1" waits for a second digit (10, 11)
 				if (sDigitPending) {
 					sDigitPending = false;
-					if (key == '0' || key == '1') {
-						sMenuContext.main_sel = (uint8_t)(key == '0' ? 9 : 10);
+					if (key == '0' || key == '1' || key == '2') {
+						sMenuContext.main_sel = (uint8_t)(key - '0' + 9);
 						OpenMainItem(sMenuContext.main_sel);
 						return true;
 					}
@@ -575,10 +580,11 @@ bool MENU_PAGER_HandleKey(char key)
 				return true;
 			}
 			if (key == '+' || key == '-' || key == '0' || key == '1') {
+				// channel_switch 1 = channel changes allowed; the menu shows the opposite
 				if (key == '+' || key == '-') {
 					gSettingsPager.channel_switch = gSettingsPager.channel_switch ? 0 : 1;
 				} else {
-					gSettingsPager.channel_switch = key == '1' ? 1 : 0;
+					gSettingsPager.channel_switch = key == '1' ? 0 : 1;   // 1 = restrict ON
 				}
 				SETTINGS_PAGER_Save();
 				return true;
@@ -636,6 +642,13 @@ bool MENU_PAGER_HandleKey(char key)
 				return true;
 			}
 			break;
+
+		case MENU_PAGER_CHANNELS:
+			if (!CHEDIT_HandleKey(key))
+				return false;
+			if (!CHEDIT_IsActive())
+				sMenuContext.state = MENU_PAGER_MAIN;
+			return true;
 
 		case MENU_PAGER_VOLUME:
 			if (key == '\x1B') {
@@ -856,8 +869,8 @@ void MENU_PAGER_Draw(void)
 			const char *items[MAIN_ITEM_COUNT] = {
 				" 1-Mode", " 2-Sequences", " 3-Channel",
 				gSettingsPager.admin_pin.enabled ? " 4-PIN (ON)" : " 4-PIN (OFF)",
-				" 5-Alarm start", " 6-UP/DN channel", " 7-RX power save", " 8-TX PIN",
-				" 9-Display light", "10-Battery", "11-Pager volume",
+				" 5-Alarm start", " 6-Restrict channel", " 7-RX power save", " 8-TX PIN",
+				" 9-Display light", "10-Battery", "11-Pager volume", "12-Channels",
 			};
 
 			if (sMenuContext.main_sel < sMenuContext.main_top) {
@@ -906,12 +919,12 @@ void MENU_PAGER_Draw(void)
 			break;
 
 		case MENU_PAGER_CHANNEL_KEYS:
-			GFX_Text(0, 0, "UP/DN CHANNEL");
+			GFX_Text(0, 0, "RESTRICT CHANNEL");
 			GFX_Text(0, 1, "Off");
 			GFX_Text(0, 2, "On");
-			GFX_Text(112, gSettingsPager.channel_switch ? 2 : 1, "*");
-			GFX_Text(0, 4, "On: UP/DN switch");
-			GFX_Text(0, 5, "channel at home");
+			GFX_Text(112, gSettingsPager.channel_switch ? 1 : 2, "*");
+			GFX_Text(0, 4, "On: channel is fixed,");
+			GFX_Text(0, 5, "no UP/DN, no digits");
 			GFX_Text(0, 6, "UP/DN=Change");
 			GFX_Text(0, 7, "EXIT=Back");
 			break;
@@ -954,6 +967,10 @@ void MENU_PAGER_Draw(void)
 			GFX_Text(0, 7, "EXIT=Back");
 			break;
 		}
+
+		case MENU_PAGER_CHANNELS:
+			CHEDIT_Draw();
+			break;
 
 		case MENU_PAGER_VOLUME: {
 			GFX_Text(0, 0, "PAGER VOLUME");

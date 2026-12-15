@@ -89,8 +89,7 @@ A short press of **\*** cycles through the three modes (stored). The current mod
 
 ### Home screen
 - Top row: modulation (`NFM`, `WFM`, `AM`) and squelch level at the left, battery and channel number at the right.
-- **Number keys** type a channel number (1-200); it is applied after the third digit or a short pause, EXIT cancels.
-- **UP/DOWN** change the channel if enabled in the menu (hold = fast). The side keys change the squelch (`SQ0` = open).
+- **Number keys** type a channel number (1-200); it is applied after the third digit or a short pause, EXIT cancels. **UP/DOWN** change the channel (hold = fast). Both only if "Restrict channel" is off. The side keys change the squelch (`SQ0` = open).
 - **MENU** short: alarm list. **MENU** long: settings menu (PIN, default `1234`, change it before real use).
 - **F** short: FM radio. **F** long: key lock (`LOCK`). EXIT and PTT still silence an alarm while locked.
 
@@ -109,7 +108,7 @@ Off after every start. Hold **\*** and press **PTT**, then enter the transmit PI
 **Untested on hardware:** transmit mode, FM radio, RX power save. Use transmitting only where you are allowed to.
 
 ### Channels
-No channel is hard-coded. Channels, names, modulation and bandwidth come from CHIRP ([instructions](tools/chirp/README.md)); the 5-tone sequences and the settings below can be edited there too. A firmware update never touches the channels (EEPROM 0x0000-0x1CFF).
+No channel is hard-coded. Channels come from CHIRP ([instructions](tools/chirp/README.md)) or from the channel editor in the settings menu (item 12); the 5-tone sequences and the settings below can be edited there too. A firmware update never touches the channels (EEPROM 0x0000-0x1CFF).
 
 ---
 
@@ -216,12 +215,13 @@ Enter the PIN (default `1234`). UP/DOWN select (wraps around), MENU opens, or ty
 | 3 | Channel | Select a programmed channel |
 | 4 | PIN | Admin PIN on/off/new |
 | 5 | Alarm start | *Squelch closed* (default) or *After 7s quiet* |
-| 6 | UP/DN channel | UP/DOWN change the channel on the home screen (default off) |
+| 6 | Restrict channel | On: the channel is fixed, UP/DOWN and number keys do not change it (default). Off: they do |
 | 7 | RX power save | Experimental, default off: receiver naps while the display is dark |
 | 8 | TX PIN | Transmit PIN (default `0000`) |
 | 9 | Display light | 5 / 10 (default) / 20 / 30 / 60 s or always on |
 | 10 | Battery | Volts or symbol (no charging indication, the radio has no readable charge state) |
 | 11 | Pager volume | Lowers pager channel and alarm tones by 0 to -24 dB (default 5 of 8 bars), so the knob can stay higher for the FM radio |
+| 12 | Channels | Create, edit and delete memories on the radio: name, frequency, FM/AM, width, TX shift and offset, power, CTCSS (keys `1` `2`) |
 
 ### EEPROM Layout
 

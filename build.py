@@ -37,6 +37,7 @@ SRCS = [
     "src/audio.c",
     "src/battery.c",
     "src/channel.c",
+    "src/channel_edit.c",
     "src/board.c",
     "src/console.c",
     "src/fm.c",

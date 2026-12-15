@@ -54,7 +54,7 @@ typedef struct {
 	bool            enable_post_alarm_rx;
 	PagerSequence_t sequence[PAGER_SEQUENCE_COUNT];
 	uint8_t         alarm_start;          // AlarmStart_t, appended last so the CHIRP layout stays valid
-	uint8_t         channel_switch;       // 1 = UP/DOWN on the home screen change the channel
+	uint8_t         channel_switch;       // 1 = channel changes allowed (UP/DOWN, number keys); 0 = channel restricted
 	uint8_t         rx_power_save;        // 1 = receiver sleeps between listening windows (radio.c)
 	uint8_t         display_flags;        // bits 0-3: display light time (index + 1, 0 = default 10 s), bit 4: battery as symbol, bits 5-7: volume cut; 0xFF (erased) = defaults
 } SettingsPager_t;

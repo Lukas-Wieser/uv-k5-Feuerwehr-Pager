@@ -58,5 +58,5 @@ The selected channel name and frequency are shown on the home screen, together
 with modulation and bandwidth. Numeric
 frequency entry, tuning step, modulation and bandwidth changes are locked from
 the home screen. Adjust squelch with the two side keys below PTT: the upper key
-raises the level and the lower key lowers it. In Listening Mode, level 0 keeps
+raises the level and the lower key lowers it. In Pager+Radio mode, level 0 keeps
 the audio open continuously.
