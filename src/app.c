@@ -532,7 +532,9 @@ static void HandleKey(KeyEvent_t ev)
     }
 
     if (sPagerMenuActive) {
-        if (ev.type == KEV_PRESS) {
+        if (ev.type == KEV_PRESS
+            || (ev.type == KEV_REPEAT && (k == KEY_UP || k == KEY_DOWN)
+                && MENU_PAGER_AcceptsRepeat())) {
             const char key = PagerMenuKey(k);
             if (key && MENU_PAGER_HandleKey(key)) {
                 if (!MENU_PAGER_IsActive()) {

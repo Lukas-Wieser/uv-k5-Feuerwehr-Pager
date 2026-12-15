@@ -89,7 +89,7 @@ A short press of **\*** cycles through the three modes (stored). The current mod
 
 ### Home screen
 - Top row: modulation (`NFM`, `WFM`, `AM`) and squelch level at the left, battery and channel number at the right.
-- **Number keys** type a channel number (1-200); it is applied after the third digit or a short pause, EXIT cancels. **UP/DOWN** change the channel (hold = fast). Both only if "Restrict channel" is off. The side keys change the squelch (`SQ0` = open).
+- **Number keys** type a channel number (1-200); it is applied after the third digit or a short pause, EXIT cancels. **UP/DOWN** change the channel (hold = fast). Both only if "Lock channel" is off. The side keys change the squelch (`SQ0` = open).
 - **MENU** short: alarm list. **MENU** long: settings menu (PIN, default `1234`, change it before real use).
 - **F** short: FM radio. **F** long: key lock (`LOCK`). EXIT and PTT still silence an alarm while locked.
 
@@ -108,7 +108,7 @@ Off after every start. Hold **\*** and press **PTT**, then enter the transmit PI
 **Untested on hardware:** transmit mode, FM radio, RX power save. Use transmitting only where you are allowed to.
 
 ### Channels
-No channel is hard-coded. Channels come from CHIRP ([instructions](tools/chirp/README.md)) or from the channel editor in the settings menu (item 3); the 5-tone sequences and the settings below can be edited there too. A firmware update never touches the channels (EEPROM 0x0000-0x1CFF).
+No channel is hard-coded. Channels come from CHIRP ([instructions](tools/chirp/README.md)) or from the channel editor in the settings menu (admin menu, item 3); the 5-tone sequences and the settings below can be edited there too. A firmware update never touches the channels (EEPROM 0x0000-0x1CFF).
 
 ---
 
@@ -206,21 +206,27 @@ uint32_t elapsed = SysTick_GetTicks() - start;
 
 ### Settings Menu (long press MENU)
 
-Items 5, 9, 10 and 11 open without a PIN; all others ask for the admin PIN (default `1234`) when it is on. UP/DOWN select (wraps around), MENU opens, or type the item number (`1` waits for a second digit: `10`, `11`). EXIT leaves.
+The menu opens without a PIN: UP/DOWN select (wraps around), MENU opens, or type the item number. EXIT leaves.
+
+| # | Item | Notes |
+|---|---|---|
+| 1 | Alarm start | *Squelch closed* (default) or *After 7s quiet* |
+| 2 | Display light | 5 / 10 (default) / 20 / 30 / 60 s or always on |
+| 3 | Battery | Volts or symbol (no charging indication, the radio has no readable charge state) |
+| 4 | Pager volume | Lowers pager channel and alarm tones by 0 to -24 dB (default 5 of 8 bars), so the knob can stay higher for the FM radio |
+| 5 | Admin settings | Asks for the admin PIN (default `1234`, if enabled), then opens the admin menu |
+
+Admin menu:
 
 | # | Item | Notes |
 |---|---|---|
 | 1 | Mode | Radio-Mode / Pager-Mode / Pager+Radio |
 | 2 | Sequences | 16 slots: name (14 characters, multi-tap), code (5 characters 0-9 or `*` = R), alarm type (with preview), duration, active. Repeated digits are entered as such (`10112`), the firmware expects the second one as R tone (`101R2`). |
-| 3 | Channels | UP/DOWN or number choose a memory, `*` uses it as the active channel, MENU creates/edits it: name, frequency, FM/AM, width, TX shift and offset, power, CTCSS (keys `1` `2`); Delete is the last field |
+| 3 | Channels | UP/DOWN (hold = fast) or number choose a memory, `*` uses it as the active channel, MENU creates/edits it: name, frequency, FM/AM, width, TX shift and offset, power, CTCSS (keys `1` `2`); Delete is the last field |
 | 4 | PIN | Admin PIN on/off/new |
-| 5 | Alarm start | *Squelch closed* (default) or *After 7s quiet* |
-| 6 | Restrict channel | On: the channel is fixed, UP/DOWN and number keys do not change it (default). Off: they do |
-| 7 | RX power save | Experimental, default off: receiver naps while the display is dark |
-| 8 | TX PIN | Transmit PIN (default `0000`) |
-| 9 | Display light | 5 / 10 (default) / 20 / 30 / 60 s or always on |
-| 10 | Battery | Volts or symbol (no charging indication, the radio has no readable charge state) |
-| 11 | Pager volume | Lowers pager channel and alarm tones by 0 to -24 dB (default 5 of 8 bars), so the knob can stay higher for the FM radio |
+| 5 | Lock channel | On: the channel is fixed, UP/DOWN and number keys do not change it (default). Off: they do |
+| 6 | RX power save | Experimental, default off: receiver naps while the display is dark |
+| 7 | TX PIN | Transmit PIN (default `0000`) |
 
 ### EEPROM Layout
 

@@ -341,6 +341,11 @@ void CHEDIT_Open(void)
 	sState = CE_SLOT;
 }
 
+bool CHEDIT_AcceptsRepeat(void)
+{
+	return sState == CE_SLOT;   // held UP/DOWN scrolls through the memories
+}
+
 bool CHEDIT_IsActive(void)
 {
 	return sState != CE_OFF;

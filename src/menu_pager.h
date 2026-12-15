@@ -40,6 +40,7 @@ void MENU_PAGER_Draw(void);
 
 // Is menu active?
 bool MENU_PAGER_IsActive(void);
+bool MENU_PAGER_AcceptsRepeat(void);
 
 // Exit menu
 void MENU_PAGER_Exit(void);
