@@ -45,7 +45,7 @@ _NAME_LENGTH_V3 = 14
 _CODE_CHARSET = "0123456789R-"
 _CODE_EMPTY = "-----"
 _NIBBLE_SYMBOLS = "0123456789R"
-_MODE_NAMES = ("Disabled", "Standard", "Listening")
+_MODE_NAMES = ("Radio-Mode", "Pager-Mode", "Pager+Radio")
 _ALARM_NAMES = ("440 Hz tone", "880 Hz tone", "Woop siren", "Wail siren",
                 "Custom 1", "Custom 2")
 _ZVEI_SYMBOLS = {

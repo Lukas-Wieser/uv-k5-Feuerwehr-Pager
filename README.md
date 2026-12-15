@@ -75,7 +75,7 @@ uv-k5-Feuerwehr-Pager/
 
 ## Operational Modes
 
-### Standard Mode (Default, Silent)
+### Pager-Mode (Default, Silent)
 1. Radio waits for ZVEI 5-tone sequence
 2. Upon a recognized tone sequence (any of up to 16 stored sequences):
    - The alarm screen lists the names of all detected sequences, one per line (newest at the bottom)
@@ -89,13 +89,13 @@ uv-k5-Feuerwehr-Pager/
    - After the alarm: 5-minute RX window opens (audio enabled, if enabled in the settings)
 3. Returns to silent monitoring
 
-### Listening Mode
+### Pager+Radio (Listening)
 - Normal receive audio follows the squelch setting
 - ZVEI detection still active in background
 - Adjust squelch with the two side keys below PTT (upper increases, lower decreases; SQ0 opens audio continuously)
 
 ### Quick Mode Switch
-A short press of **\*** on the home screen switches between Standard and Listening mode (stored); `LISTENING` stays on the home screen while that mode is active. The settings menu (long press MENU) is a scrollable list: UP/DOWN selects (dark bar), MENU opens, or press the item number directly.
+A short press of **\*** on the home screen cycles through the three modes Pager-Mode, Pager+Radio and Radio-Mode (stored); the current mode is always shown in the second to last line of the home screen. Number keys type a channel number (1-200, applied after the third digit or a short pause, EXIT cancels); the channel number is shown at the top right. The settings menu (long press MENU) is a scrollable list: UP/DOWN selects (dark bar), MENU opens, or press the item number directly.
 
 ### Key Lock and Transmit Mode
 - **Key lock:** a long press of **F** (the `#` key) locks all keys including PTT (`LOCK` on the home screen); another long press unlocks. While locked, EXIT and PTT can still silence a running alarm (but not close the alarm screen).
@@ -252,7 +252,7 @@ uint32_t elapsed = SysTick_GetTicks() - start;
 
 1. **Enter PIN** (default: 1234) using the number keys.
 2. **Main Menu**
-   - **1 - Mode:** Disabled / Standard / Listening (`0`/`1`/`2` or UP/DOWN)
+   - **1 - Mode:** Radio-Mode (no pager) / Pager-Mode / Pager+Radio (`0`/`1`/`2` or UP/DOWN)
    - **2 - Sequences:** List of 16 sequences (`NN*CODE NAME`, `*` = active). UP/DOWN moves, MENU opens the editor with the fields:
      - **Name:** up to 14 characters (stored upper case: A-Z, 0-9, space and common punctuation), multi-tap entry (digit keys), UP/DOWN moves the cursor, `*` deletes, MENU saves, EXIT discards
      - **Code:** five characters 0–9 or `*` = R (repeat); DOWN = backspace. Repeated digits can be entered as such (`10112`): like the sender, the firmware expects the second of two equal digits as the R tone (`101R2`)
@@ -263,7 +263,7 @@ uint32_t elapsed = SysTick_GetTicks() - start;
    - **4 - PIN:** Enable/change the admin PIN (`1`, then 4 digits) or disable it (`0`); UP/DOWN toggles ON/OFF (ON asks for a new PIN)
    - **5 - Alarm start:** UP/DOWN switches between *Squelch closed* (default: the loud alarm starts once the squelch has been closed for 1 s, i.e. nobody is talking on the channel; needs squelch level > 0; starts after 60 s at the latest) and *After 7s quiet* (starts after 7 s without a further sequence)
    - **6 - UP/DN channel:** UP/DOWN switches whether the UP/DOWN keys change the channel on the home screen (default: off)
-   - **7 - RX power save:** *experimental, untested on hardware*, default off. With the display dark in Standard mode the BK4819 sleeps 200 ms and listens 80 ms; a carrier above -97 dBm keeps it awake until it has been gone for 2 s. A transmission that starts during a sleep phase loses at most its first ~250 ms, so the usual second ID is still received, but a sequence that is sent only once and starts right with the tones can be missed. Test with your own alarm before relying on it
+   - **7 - RX power save:** *experimental, untested on hardware*, default off. With the display dark in Pager-Mode the BK4819 sleeps 200 ms and listens 80 ms; a carrier above -97 dBm keeps it awake until it has been gone for 2 s. A transmission that starts during a sleep phase loses at most its first ~250 ms, so the usual second ID is still received, but a sequence that is sent only once and starts right with the tones can be missed. Test with your own alarm before relying on it
    - **8 - TX PIN:** enter a new four-digit transmit PIN (default `0000`); DOWN deletes the last digit
    - **9 - Display light:** how long the display light stays on after the last key press: 5, 10 (default), 20, 30, 60 s or always on (always on prevents the RX power save)
    - **10 - Battery** (keys `1` `0`): status line shows the battery as volts (default) or as a symbol. The symbol covers 6.4 V (empty) to 8.2 V (full). There is no charging indication, the radio gives no readable charge state
@@ -272,7 +272,7 @@ uint32_t elapsed = SysTick_GetTicks() - start;
 
 Program channel frequencies and names in CHIRP using the firmware module in
 `tools/chirp/`. The selected channel name appears prominently on the home screen.
-The status bar shows modulation (`NFM` narrow, `WFM` wide, `AM`), the pager mode (`NP` no pager, `PM` pager mode, `LM` listening mode) and the current squelch level. Holding UP/DOWN on the home screen scrolls quickly through the channels.
+The status bar shows modulation (`NFM` narrow, `WFM` wide, `AM`), the battery and the channel number. The squelch level is shown briefly as `SQUELCH n` when you change it with the side keys. Holding UP/DOWN on the home screen scrolls quickly through the channels.
 The modulation and bandwidth stored in the channel are applied to the receiver.
 
 ### EEPROM Layout

@@ -883,9 +883,9 @@ void MENU_PAGER_Draw(void)
 
 		case MENU_PAGER_MODE_SELECT:
 			GFX_Text(0, 0, "PAGER MODE");
-			GFX_Text(0, 1, "0 Disabled");
-			GFX_Text(0, 2, "1 Standard");
-			GFX_Text(0, 3, "2 Listening");
+			GFX_Text(0, 1, "0 Radio-Mode");
+			GFX_Text(0, 2, "1 Pager-Mode");
+			GFX_Text(0, 3, "2 Pager+Radio");
 			if (gSettingsPager.mode == PAGER_MODE_DISABLED) GFX_Text(112, 1, "*");
 			if (gSettingsPager.mode == PAGER_MODE_STANDARD) GFX_Text(112, 2, "*");
 			if (gSettingsPager.mode == PAGER_MODE_LISTENING) GFX_Text(112, 3, "*");
@@ -936,7 +936,7 @@ void MENU_PAGER_Draw(void)
 			GFX_Text(0, 2, "On (untested)");
 			GFX_Text(112, gSettingsPager.rx_power_save ? 2 : 1, "*");
 			GFX_Text(0, 3, "UP/DN=Change");
-			GFX_Text(0, 4, "Standard mode only");
+			GFX_Text(0, 4, "Pager-Mode only");
 			GFX_Text(0, 5, "Display dark only:");
 			GFX_Text(0, 6, "radio naps, wakes");
 			GFX_Text(0, 7, "EXIT=Back");

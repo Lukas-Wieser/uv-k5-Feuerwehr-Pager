@@ -40,6 +40,10 @@
 static bool     sLowBattery;
 static uint16_t sLowBatteryBeepTicks;
 
+static char     sChanEntry[4];      // channel number typed on the home screen
+static uint8_t  sChanLen;
+static uint8_t  sChanTicks;        // countdown in 10 ms ticks until a short entry is applied
+static char     sSquelchText[12];
 static uint16_t sBacklightTicks;
 static bool     sHomeFArmed;        // F pressed on the home screen, short press opens the FM radio
 static bool     sBacklightAlways;   // display light never times out
@@ -76,6 +80,16 @@ static bool    sStarShortArmed;    // "*" went down and no long press happened y
 #define NOTICE_TICKS 200
 static const char *sNotice;
 static uint8_t     sNoticeTicks;
+
+// Name of the current mode for the home screen
+static const char *ModeLabel(void)
+{
+    switch (gSettingsPager.mode) {
+    case PAGER_MODE_DISABLED:  return "Radio-Mode";
+    case PAGER_MODE_LISTENING: return "Pager+Radio";
+    default:                   return "Pager-Mode";
+    }
+}
 
 static void ShowNotice(const char *text)
 {
@@ -331,6 +345,26 @@ static char PagerMenuKey(KEY_Code_t k)
     }
 }
 
+// Apply the channel number typed on the home screen
+static void ApplyChannelEntry(void)
+{
+    uint16_t number = 0;
+    for (uint8_t i = 0; i < sChanLen; i++)
+        number = (uint16_t)(number * 10 + (uint8_t)(sChanEntry[i] - '0'));
+    sChanLen = 0;
+    sDirty = true;
+
+    RadioChannel_t channel;
+    if (number >= 1 && number <= CHANNEL_COUNT
+        && CHANNEL_Read((uint8_t)(number - 1), &channel)
+        && CHANNEL_ApplyToSettings((uint8_t)(number - 1), &channel)) {
+        SETTINGS_Save();
+        RADIO_Apply();
+    } else {
+        ShowNotice("NO SUCH CHANNEL");
+    }
+}
+
 static void SwitchChannel(int direction)
 {
     const uint8_t start = gSettings.channel_number > 0
@@ -371,17 +405,16 @@ static void HandleTxPinKey(KEY_Code_t k)
     sDirty = true;
 }
 
-// "*" short press: switch between Standard (silent) and Listening (channel audio)
+// "*" short press: Pager-Mode -> Pager+Radio -> Radio-Mode -> Pager-Mode
 static void TogglePagerMode(void)
 {
-    if (gSettingsPager.mode == PAGER_MODE_DISABLED) {
-        ShowNotice("PAGER OFF");
-        return;
+    switch (gSettingsPager.mode) {
+    case PAGER_MODE_STANDARD:  gSettingsPager.mode = PAGER_MODE_LISTENING; break;
+    case PAGER_MODE_LISTENING: gSettingsPager.mode = PAGER_MODE_DISABLED;  break;
+    default:                   gSettingsPager.mode = PAGER_MODE_STANDARD;  break;
     }
-    gSettingsPager.mode = gSettingsPager.mode == PAGER_MODE_STANDARD
-        ? PAGER_MODE_LISTENING : PAGER_MODE_STANDARD;
     SETTINGS_PAGER_Save();
-    ShowNotice(gSettingsPager.mode == PAGER_MODE_LISTENING ? "MODE: LISTENING" : "MODE: STANDARD");
+    ShowNotice(ModeLabel());
 }
 
 static void HandleKey(KeyEvent_t ev)
@@ -440,6 +473,25 @@ static void HandleKey(KeyEvent_t ev)
                 sDirty = true;
             }
         }
+        return;
+    }
+
+    // Number keys on the home screen type a channel number (1..200): applied after the third
+    // digit or after a short pause; EXIT cancels
+    if (!sPagerMenuActive && k <= KEY_9 && ev.type == KEV_PRESS
+        && !(gSettingsPager.mode != PAGER_MODE_DISABLED && ALARM_IsScreenVisible())) {
+        if (sChanLen < 3) {
+            sChanEntry[sChanLen++] = (char)('0' + (k - KEY_0));
+            sChanTicks = 150;
+            sDirty = true;
+            if (sChanLen == 3)
+                ApplyChannelEntry();
+        }
+        return;
+    }
+    if (!sPagerMenuActive && sChanLen > 0 && k == KEY_EXIT && ev.type == KEV_PRESS) {
+        sChanLen = 0;
+        sDirty = true;
         return;
     }
 
@@ -510,7 +562,10 @@ static void HandleKey(KeyEvent_t ev)
         if (gSettings.squelch != previous) {
             SETTINGS_Save();
             RADIO_Apply();
-            sDirty = true;
+            strcpy(sSquelchText, "SQUELCH ");
+            sSquelchText[8] = (char)('0' + gSettings.squelch);
+            sSquelchText[9] = '\0';
+            ShowNotice(sSquelchText);
         }
         return;
     }
@@ -620,24 +675,33 @@ static void DrawStatusLine(void)
         .bandwidth = gSettings.bandwidth,
     };
     CHANNEL_FormatMode(&tuned, mode);
-    // pager mode behind the modulation: NP no pager, PM pager mode, LM listening mode
-    strcat(mode, gSettingsPager.mode == PAGER_MODE_DISABLED ? "  NP"
-                 : gSettingsPager.mode == PAGER_MODE_LISTENING ? "  LM" : "  PM");
     GFX_Text(0, 0, mode);
 
-    // right side: "7.84V SQ3" or a battery symbol and "SQ3"; "LOW BAT" when nearly empty
-    const bool symbol = SETTINGS_PAGER_GetBatterySymbol() && !sLowBattery;
-    if (symbol)
-        strcpy(buf, "SQ");
-    else if (sLowBattery)
-        strcpy(buf, "LOW BAT SQ");
-    else {
-        FormatVolts(BATTERY_Get10mV(), buf);
-        strcat(buf, " SQ");
+    // right side: "7.84V CH12" or a battery symbol and "CH12"; "LOW BAT" when nearly empty.
+    // While a channel number is typed it shows the digits.
+    char channel[8] = "CH";
+    if (sChanLen > 0) {
+        strncat(channel, sChanEntry, sChanLen);
+        strcat(channel, "_");
+    } else if (gSettings.channel_number > 0) {
+        char digits[4];
+        U32ToDec(gSettings.channel_number, digits,
+                 gSettings.channel_number >= 100 ? 3 : (gSettings.channel_number >= 10 ? 2 : 1));
+        strcat(channel, digits);
+    } else {
+        strcat(channel, "--");
     }
-    const size_t n = strlen(buf);
-    buf[n] = '0' + gSettings.squelch;
-    buf[n + 1] = '\0';
+    const bool symbol = SETTINGS_PAGER_GetBatterySymbol() && !sLowBattery;
+    if (symbol) {
+        strcpy(buf, channel);
+    } else if (sLowBattery) {
+        strcpy(buf, "LOW BAT ");
+        strcat(buf, channel);
+    } else {
+        FormatVolts(BATTERY_Get10mV(), buf);
+        strcat(buf, " ");
+        strcat(buf, channel);
+    }
     GFX_TextRight(LCD_WIDTH, 0, buf);
     if (symbol) {
         // 6.4 V (empty) .. 8.2 V (full) on the 2S pack, in 10 steps
@@ -711,8 +775,9 @@ static void DrawChannelHome(void)
     if (sNoticeTicks) {
         const uint8_t width = GFX_TextWidth(sNotice);
         GFX_Text(width < LCD_WIDTH ? (LCD_WIDTH - width) / 2 : 0, 6, sNotice);
-    } else if (gSettingsPager.mode == PAGER_MODE_LISTENING) {
-        GFX_Text((uint8_t)((LCD_WIDTH - GFX_TextWidth("LISTENING")) / 2), 6, "LISTENING");
+    } else {
+        const char *label = ModeLabel();
+        GFX_Text((uint8_t)((LCD_WIDTH - GFX_TextWidth(label)) / 2), 6, label);
     }
 }
 
@@ -902,6 +967,8 @@ void APP_Tick10ms(void)
 
     if (sStarWindowTicks > 0)
         sStarWindowTicks--;
+    if (sChanLen > 0 && sChanTicks > 0 && --sChanTicks == 0)
+        ApplyChannelEntry();
     if (sNoticeTicks > 0 && --sNoticeTicks == 0)
         sDirty = true;
 
