@@ -87,6 +87,17 @@ A short press of **\*** cycles through the three modes (stored). The current mod
 | **Radio-Mode** | Plain receiver, the pager function is off. |
 | **Pager+Radio** | Like Pager-Mode, but the channel audio follows the squelch all the time. |
 
+### ZVEI 5-tone detection and sequences
+The core function: the BK4819 decodes the tones in hardware, the firmware checks the symbol stream against your stored sequences. A fire brigade is alerted by a five-tone code (ZVEI-1 tones, about 70 ms each, usually sent twice).
+
+- **Sequences:** 16 slots, each with a name (14 characters), a 5-character code, an alarm type and a duration. Only *active* slots with a complete code are matched. Edit them in the admin menu (item 2) or in CHIRP.
+- **Code entry:** digits `0`-`9`, `*` = `R` (repeat tone, 2600 Hz). A digit that repeats directly is sent as R, so enter the code as announced (`30112`); the firmware compares it as `301R2`.
+- **Detection:** a sequence matches when five symbols arrive in a row with 30-150 ms between symbols and at most 450 ms in total, and the signal is stronger than -97 dBm (weaker noise hits are ignored). Both sends of a doubled sequence are detected; several sequences in one alarm are all listed.
+- **When:** in *Pager-Mode* and *Pager+Radio*, on the selected channel. *Radio-Mode* does not decode.
+- **Alarm per sequence:** type (440 Hz beeps, 880 Hz beeps, Woop, Wail, None = silent but blinking) and duration (5-60 s). With several matches the type with the highest priority plays.
+
+Details and the exact editor keys: [ZVEI_5TON_EINSTELLUNG.md](ZVEI_5TON_EINSTELLUNG.md) (German).
+
 ### Home screen
 - Top row: modulation (`NFM`, `WFM`, `AM`) and squelch level at the left, battery and channel number at the right.
 - **Number keys** type a channel number (1-200); it is applied after the third digit or a short pause, EXIT cancels. **UP/DOWN** change the channel (hold = fast). Both only if "Lock channel" is off. The side keys change the squelch (`SQ0` = open).
