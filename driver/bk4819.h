@@ -71,6 +71,8 @@ void     BK4819_SetupSquelch(
             uint8_t SquelchCloseGlitchThresh,
             uint8_t SquelchOpenGlitchThresh);
 void     BK4819_SetAF(BK4819_AF_Type_t AF);
+void     BK4819_SetToneGain(uint8_t gain);   // alarm tone level, 0..127 (default 96)
+void     BK4819_SetRxGain(uint8_t gain2);    // receive audio level, 0..63 (default 58), 0.5 dB per step
 
 // Beep generator (TONE1) routed to the speaker path. The caller owns the amplifier.
 void     BK4819_StartTone(uint16_t frequency_hz);
@@ -83,6 +85,14 @@ void     BK4819_DisableScramble(void);
 bool     BK4819_CompanderEnabled(void);
 void     BK4819_SetCompander(const unsigned int mode);
 void     BK4819_DisableVox(void);
+
+// Transmit path. Register sequences as the original Quansheng/DualTachyon firmware uses them.
+void     BK4819_PrepareTransmit(void);   // mic path and TX link on, TX unmuted
+void     BK4819_SetupPowerAmplifier(uint8_t bias, uint32_t frequency);   // bias 0 = off
+void     BK4819_SetMicGain(uint8_t tuning);   // 0..31
+void     BK4819_EnterTxMute(void);
+void     BK4819_ExitSubAu(void);         // no CTCSS/DCS
+void     BK4819_SetCTCSSFrequency(uint32_t frequency_x10);   // transmit CTCSS, 0.1 Hz units
 
 void     BK4819_Sleep(void);
 void     BK4819_Idle(void);

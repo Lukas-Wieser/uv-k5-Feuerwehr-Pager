@@ -38,6 +38,8 @@ uv-k5-Feuerwehr-Pager/
 │   ├── alarm.c/.h          # Multi-event alarm engine (blinking, tones, 5-min RX window)
 │   ├── zvei.c/.h           # ZVEI 5-tone detector
 │   ├── audio.c/.h          # Audio output via BK4819
+│   ├── fm.c/.h             # FM broadcast radio (BK1080)
+│   ├── radio.c/.h          # Receiver, squelch, transmit
 │   ├── settings_pager.c/.h # Pager-specific EEPROM settings
 │   ├── menu_pager.c/.h     # Admin menu system (PIN-protected)
 │   ├── version.h           # Version identifiers
@@ -45,6 +47,7 @@ uv-k5-Feuerwehr-Pager/
 │
 ├── driver/                 # Hardware driver layer
 │   ├── bk4819.c/.h         # Radio transceiver IC
+│   ├── bk1080.c/.h         # FM broadcast receiver IC
 │   ├── bk4819-regs.h       # Register definitions
 │   ├── systick.c/.h        # System timer (10ms tick)
 │   └── ...                 # Other drivers (GPIO, I2C, SPI, UART, etc.)
@@ -52,7 +55,7 @@ uv-k5-Feuerwehr-Pager/
 ├── bsp/                    # Board Support Package
 │   └── dp32g030/           # DP32G030 MCU peripherals
 │
-├── build.py                # Windows-compatible build script
+├── build.py                # Windows-compatible build script (new source files go in here and in the Makefile)
 ├── Makefile                # Traditional build (may require GNU make)
 ├── firmware.ld             # ARM Cortex-M0 linker script
 ├── ZVEI_5TON_EINSTELLUNG.md    # Configuring the 5-tone sequences
@@ -64,94 +67,60 @@ uv-k5-Feuerwehr-Pager/
 ## Hardware & Constraints
 
 - **MCU:** DP32G030 (ARM Cortex-M0 @ 24 MHz)
-- **Radio IC:** BK4819 (RF transceiver, 18-630 MHz / 840-1300 MHz)
+- **Radio IC:** BK4819 (RF transceiver, 18-630 MHz / 840-1300 MHz), BK1080 (FM broadcast)
 - **Memory:** ~32-64 KB Flash, ~8 KB RAM
 - **Display:** ST7565 128x64 LCD
 - **Audio:** BK4819 integrated audio DAC
-- **Firmware Size:** ~15 KB (highly optimized)
+- **Firmware Size:** ~33 KB flash, ~2.4 KB RAM
 - **Compiler:** arm-none-eabi-gcc with `-Oz` (size optimization)
 
 ---
 
-## Operational Modes
+## Operation
 
-### Standard Mode (Default, Silent)
-1. Radio waits for ZVEI 5-tone sequence
-2. Upon a recognized tone sequence (any of up to 16 stored sequences):
-   - The alarm screen lists the names of all detected sequences, one per line (newest at the bottom)
-   - The sequence's alarm type plays for its configured duration (5–60 s) and the screen blinks while the alarm runs; type **None** is silent but still blinks
-   - A silent alarm never interrupts a loud one; a loud alarm that follows a silent one starts immediately
-   - EXIT or PTT silences the alarm and stops blinking (the alarm screen stays). Only EXIT closes the alarm screen (if the alarm ran its full length, the first EXIT closes it)
-    - The receiver cannot listen while a tone plays, so an audible alarm starts only after 7 s without a further matching 5-tone sequence (screen and blinking start at once; each new sequence restarts the 7 s; the alarm duration counts from the start of the sound)
-    - UP/DOWN scroll through the alarm list: current alarms (newest first, numbered "01. Name"), a separator line, then the last 16 dismissed alarms; another separator line marks every gap of more than 15 minutes between two alarms. A short press of MENU on the home screen reopens this history (RAM only, cleared on power-off). When several sequences were detected, the alarm type with the highest priority plays (low to high: None, 440 Hz, 880 Hz, Woop, Wail)
-   - After the alarm: 5-minute RX window opens (audio enabled, if enabled in the settings)
-3. Returns to silent monitoring
+### Modes
+A short press of **\*** cycles through the three modes (stored). The current mode is shown in the second to last line of the home screen.
 
-### Listening Mode
-- Normal receive audio follows the squelch setting
-- ZVEI detection still active in background
-- Adjust squelch with the two side keys below PTT (upper increases, lower decreases; SQ0 opens audio continuously)
+| Mode | What it does |
+|---|---|
+| **Pager-Mode** (default) | Silent. Waits for ZVEI 5-tone sequences; a match raises the alarm, afterwards the channel audio stays open for 5 minutes. |
+| **Radio-Mode** | Plain receiver, the pager function is off. |
+| **Pager+Radio** | Like Pager-Mode, but the channel audio follows the squelch all the time. |
 
-### Admin Mode (via Long-press MENU)
-- PIN-protected configuration menu
-- Default PIN: `1234` (**change it in the menu before real use** - the default is public)
-- Select pager mode and edit up to 16 five-tone sequences (name, code, alarm type, duration)
-- Select an available radio channel; frequency and step cannot be changed from the home screen
-- Channel names, frequencies, modulation and bandwidth are programmed with CHIRP (see [CHIRP instructions](tools/chirp/README.md)); the home screen shows the modulation and bandwidth of the selected channel
+### Home screen
+- Top row: modulation (`NFM`, `WFM`, `AM`) and squelch level at the left, battery and channel number at the right.
+- **Number keys** type a channel number (1-200); it is applied after the third digit or a short pause, EXIT cancels.
+- **UP/DOWN** change the channel if enabled in the menu (hold = fast). The side keys change the squelch (`SQ0` = open).
+- **MENU** short: alarm list. **MENU** long: settings menu (PIN, default `1234`, change it before real use).
+- **F** short: FM radio. **F** long: key lock (`LOCK`). EXIT and PTT still silence an alarm while locked.
 
-No channels are hard-coded. The programmed codeplug (EEPROM 0x0000–0x1CFF) is never touched by a firmware update, so all channels are kept. On the first start the first programmed channel is selected.
+### Alarm
+- The alarm screen lists the detected sequences with their names; the screen blinks while the sound plays. The sound depends on the sequence (440/880 Hz beeps, Woop, Wail, None) and lasts 5-60 s.
+- The loud alarm starts after the squelch has been closed for 1 s (nobody talking), or after 7 s without a further sequence (setting *Alarm start*). Further sequences are still detected during the sound (1.5 s listening window every 6 s).
+- EXIT or PTT silences the alarm, EXIT closes the screen. UP/DOWN scroll the list (current alarms, then the last 16 dismissed ones, a line marks gaps over 15 minutes).
+- The newest 16 alarms survive a restart (EEPROM 0x1BD0-0x1BFF). The red LED flashes every 2 s while an alarm is not dismissed.
 
-The 5-tone sequences, mode, post-alarm reception and alarm start can also be edited in CHIRP (Settings tab of the `UV-K5 Feuerwehr Pager` module, see `tools/chirp/README.md`); they are uploaded together with the channels.
+### FM radio
+Opens with a short **F** (BK1080, 87.5-108 MHz) and closes with **F**. Number keys type a frequency (`899`, `1017`), UP/DOWN step 100 kHz, **\*** seeks in the direction of the last UP/DOWN key. **MENU** long stores or deletes a station (20, EEPROM 0x0E40 like the stock firmware), **MENU** short opens the station list. The pager keeps listening: an alarm ends the FM radio. No transmitting while it plays.
+
+### Transmit mode
+Off after every start. Hold **\*** and press **PTT**, then enter the transmit PIN (default `0000`) to switch it on (`TX-ON`); the same gesture switches it off. PTT then transmits with the settings of the CHIRP channel (offset, CTCSS, power), only on 136-174 and 400-470 MHz, at most 60 s. DCS, reversed and AM channels are refused. Switching it on changes Pager-Mode to Pager+Radio (not stored).
+
+**Untested on hardware:** transmit mode, FM radio, RX power save. Use transmitting only where you are allowed to.
+
+### Channels
+No channel is hard-coded. Channels, names, modulation and bandwidth come from CHIRP ([instructions](tools/chirp/README.md)); the 5-tone sequences and the settings below can be edited there too. A firmware update never touches the channels (EEPROM 0x0000-0x1CFF).
 
 ---
 
 ## Key Features
+- Up to 16 ZVEI sequences with name, alarm type and duration; hardware 5-tone decoder of the BK4819
+- Persistent alarm list, listening windows during the alarm, red LED reminder
+- Three modes, FM radio, key lock, PIN-protected transmit mode, per-channel transmit settings
+- Settings in the EEPROM with magic number validation, 4-digit admin PIN
 
-✅ **Modular Architecture**
-- Separate concerns: alarm FSM, ZVEI detector, audio, settings, menu
-- Easy to modify individual components
-- Clean interfaces between modules
-
-✅ **Hardware Integration**
-- Uses BK4819 built-in audio (no extra components needed)
-- Minimal board changes required
-- Leverages existing UV-K5 hardware
-
-✅ **Safety & Configuration**
-- 4-digit admin PIN protects settings from tampering
-- Up to 16 configurable ZVEI sequences with individual name, alarm type and duration
-- Persistent EEPROM storage
-- Magic number validation for settings
-
-✅ **Timing Precision**
-- 10ms system tick as basic timing unit
-- Alarm duration per sequence (5–60 s)
-- 5-minute post-alarm RX window (the channel audio opens with the first alarm and stays open for 5 minutes after the last one)
-- Sub-millisecond frame timing available via systick
-
-✅ **Code Quality**
-- Warnings treated as errors (`-Werror`)
-- Size-optimized (`-Oz`)
-- No floating-point (embedded constraint)
-- Minimal memory allocations
-
----
-
-## Implementation Status
-
-### ✅ Completed
-- Core firmware architecture
-- Modular subsystems (alarm, settings, menu, audio interface)
-- EEPROM-based settings persistence
-- Admin menu framework
-- Application state machine integration
-- Build system (Python + make)
-
-### ⚠️ Hardware Validation Required
-- Verify ZVEI detection and alarm behavior with real 5-tone sequences on a UV-K5.
-- Test alarm acknowledgement, the 30-second timeout, and the 5-minute receive window.
-- Test CHIRP download/upload and channel selection on the radio.
-- Confirm the MENU long-press and PIN-protected settings flow on hardware.
+## Status
+Everything compiles and was checked in simulation; the radio functions are being tested on a real UV-K5. Not yet implemented: watchdog.
 
 ---
 
@@ -236,27 +205,23 @@ uint32_t elapsed = SysTick_GetTicks() - start;
 
 ## Configuration
 
-### Admin Menu (Long-press MENU Button)
+### Settings Menu (long press MENU)
 
-1. **Enter PIN** (default: 1234) using the number keys.
-2. **Main Menu**
-   - **1 - Mode:** Disabled / Standard / Listening (`0`/`1`/`2` or UP/DOWN)
-   - **2 - Sequences:** List of 16 sequences (`NN*CODE NAME`, `*` = active). UP/DOWN moves, MENU opens the editor with the fields:
-     - **Name:** up to 14 characters (stored upper case: A-Z, 0-9, space and common punctuation), multi-tap entry (digit keys), UP/DOWN moves the cursor, `*` deletes, MENU saves, EXIT discards
-     - **Code:** five characters 0–9 or `*` = R (repeat); DOWN = backspace. Repeated digits can be entered as such (`10112`): like the sender, the firmware expects the second of two equal digits as the R tone (`101R2`)
-     - **Alarm:** UP/DOWN switches the type (440 Hz, 880 Hz, Woop, Wail, None) and plays a preview; MENU replays it
-     - **Time:** maximum alarm duration 5/10/15/30/45/60 s with UP/DOWN (EXIT always stops the alarm earlier)
-     - **Active:** switches the sequence on/off (needs a complete code)
-   - **3 - Channel:** Browse programmed channels with UP/DOWN (frequency, modulation and bandwidth are shown); press MENU to select
-   - **4 - PIN:** Enable/change the admin PIN (`1`, then 4 digits) or disable it (`0`); UP/DOWN toggles ON/OFF (ON asks for a new PIN)
-   - **5 - Alarm start:** UP/DOWN switches between *Squelch closed* (default: the loud alarm starts once the squelch has been closed for 1 s, i.e. nobody is talking on the channel; needs squelch level > 0; starts after 60 s at the latest) and *After 7s quiet* (starts after 7 s without a further sequence)
-   - **6 - UP/DN channel:** UP/DOWN switches whether the UP/DOWN keys change the channel on the home screen (default: off)
-   - **EXIT:** Return to the home screen
+Enter the PIN (default `1234`). UP/DOWN select (wraps around), MENU opens, or type the item number (`1` waits for a second digit: `10`, `11`). EXIT leaves.
 
-Program channel frequencies and names in CHIRP using the firmware module in
-`tools/chirp/`. The selected channel name appears prominently on the home screen.
-The status bar shows modulation and bandwidth (e.g. `FM 12.5k`) and the current squelch level.
-The modulation and bandwidth stored in the channel are applied to the receiver.
+| # | Item | Notes |
+|---|---|---|
+| 1 | Mode | Radio-Mode / Pager-Mode / Pager+Radio |
+| 2 | Sequences | 16 slots: name (14 characters, multi-tap), code (5 characters 0-9 or `*` = R), alarm type (with preview), duration, active. Repeated digits are entered as such (`10112`), the firmware expects the second one as R tone (`101R2`). |
+| 3 | Channel | Select a programmed channel |
+| 4 | PIN | Admin PIN on/off/new |
+| 5 | Alarm start | *Squelch closed* (default) or *After 7s quiet* |
+| 6 | UP/DN channel | UP/DOWN change the channel on the home screen (default off) |
+| 7 | RX power save | Experimental, default off: receiver naps while the display is dark |
+| 8 | TX PIN | Transmit PIN (default `0000`) |
+| 9 | Display light | 5 / 10 (default) / 20 / 30 / 60 s or always on |
+| 10 | Battery | Volts or symbol (no charging indication, the radio has no readable charge state) |
+| 11 | Pager volume | Lowers pager channel and alarm tones by 0 to -24 dB (default 5 of 8 bars), so the knob can stay higher for the FM radio |
 
 ### EEPROM Layout
 

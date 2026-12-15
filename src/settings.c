@@ -45,6 +45,35 @@ void SETTINGS_Load(void)
     }
 }
 
+void SETTINGS_GetTxPin(uint8_t digits[4])
+{
+    const uint8_t nibbles[4] = {
+        gSettings.tx_pin[0] >> 4, gSettings.tx_pin[0] & 0x0F,
+        gSettings.tx_pin[1] >> 4, gSettings.tx_pin[1] & 0x0F,
+    };
+    // anything that is not a decimal digit (erased EEPROM) counts as the default 0000
+    const bool valid = nibbles[0] <= 9 && nibbles[1] <= 9 && nibbles[2] <= 9 && nibbles[3] <= 9;
+    for (uint8_t i = 0; i < 4; i++)
+        digits[i] = valid ? nibbles[i] : 0;
+}
+
+void SETTINGS_SetTxPin(const uint8_t digits[4])
+{
+    gSettings.tx_pin[0] = (uint8_t)((digits[0] << 4) | digits[1]);
+    gSettings.tx_pin[1] = (uint8_t)((digits[2] << 4) | digits[3]);
+    SETTINGS_Save();
+}
+
+bool SETTINGS_CheckTxPin(const uint8_t digits[4])
+{
+    uint8_t pin[4];
+    SETTINGS_GetTxPin(pin);
+    uint8_t diff = 0;
+    for (uint8_t i = 0; i < 4; i++)
+        diff |= (uint8_t)(pin[i] ^ digits[i]);
+    return diff == 0;
+}
+
 void SETTINGS_Save(void)
 {
     // EEPROM_WriteBuffer skips pages whose contents are unchanged.

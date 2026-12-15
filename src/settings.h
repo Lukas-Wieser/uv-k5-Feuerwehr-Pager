@@ -1,6 +1,7 @@
 #ifndef SETTINGS_H
 #define SETTINGS_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 // EEPROM map (24C64, 8 KiB, written in 8-byte pages)
@@ -31,7 +32,7 @@ typedef struct {
     uint8_t  squelch;     // 0 (open) .. 9
     uint8_t  backlight;   // 0..255
     uint8_t  channel_number; // selected CHIRP memory, 1..200
-    uint8_t  reserved[2];
+    uint8_t  tx_pin[2];   // transmit PIN, four BCD digits (0x00 0x00 = "0000")
 } Settings_t;
 
 _Static_assert(sizeof(Settings_t) == 16, "Settings_t must be two EEPROM pages");
@@ -40,5 +41,10 @@ extern Settings_t gSettings;
 
 void SETTINGS_Load(void);
 void SETTINGS_Save(void);
+
+// Transmit PIN (default 0000). Digits are 0-9.
+void SETTINGS_GetTxPin(uint8_t digits[4]);
+void SETTINGS_SetTxPin(const uint8_t digits[4]);
+bool SETTINGS_CheckTxPin(const uint8_t digits[4]);
 
 #endif

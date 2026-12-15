@@ -26,6 +26,8 @@ typedef struct {
     uint32_t elapsed_ms;
     uint8_t  siren_pattern;    // 0 = woop, 1 = wail
     bool     is_looping;
+    bool     beep;             // tone is pulsed (on/off)
+    bool     beep_on;          // currently in the sounding phase
 } AudioContext_t;
 
 static AudioContext_t sAudio = {
@@ -57,9 +59,17 @@ void AUDIO_PlayTone(uint16_t freq, uint16_t duration_ms)
     sAudio.duration_ms = duration_ms;
     sAudio.elapsed_ms = 0;
     sAudio.is_looping = false;
+    sAudio.beep = false;
 
     BOARD_SetAudioAmp(true);
     BK4819_StartTone(freq);
+}
+
+void AUDIO_PlayBeepTone(uint16_t freq, uint16_t duration_ms)
+{
+    AUDIO_PlayTone(freq, duration_ms);
+    sAudio.beep = true;
+    sAudio.beep_on = true;
 }
 
 void AUDIO_PlaySiren(uint8_t pattern, uint16_t duration_ms)
@@ -103,6 +113,19 @@ void AUDIO_Tick10ms(void)
     sAudio.elapsed_ms += 10;
     
     if (sAudio.state == AUDIO_STATE_TONE) {
+        if (sAudio.beep) {
+            const bool on = sAudio.elapsed_ms % (AUDIO_BEEP_ON_MS + AUDIO_BEEP_OFF_MS) < AUDIO_BEEP_ON_MS;
+            if (on != sAudio.beep_on) {
+                sAudio.beep_on = on;
+                if (on) {
+                    BOARD_SetAudioAmp(true);
+                    BK4819_StartTone(sAudio.freq);
+                } else {
+                    BK4819_StopTone();      // receiver on again for the pause
+                    RADIO_RestoreAudio();
+                }
+            }
+        }
         if (sAudio.duration_ms != 0 && sAudio.elapsed_ms >= sAudio.duration_ms) {
             AUDIO_Stop();
         }

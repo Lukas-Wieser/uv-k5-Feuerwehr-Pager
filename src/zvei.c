@@ -9,7 +9,9 @@
 //
 // The last five distinct symbols are kept in a sliding window, so a stray
 // symbol caused by noise or a tone transition only delays detection instead
-// of shifting every later symbol out of position.
+// of shifting every later symbol out of position. Every symbol carries the tick of its
+// first report; symbols that arrive too close together, too far apart or spread over too
+// long a time never form a code (see the ZVEI_*_TICKS limits in zvei.h).
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -18,63 +20,80 @@
 #include "zvei.h"
 
 // Global detector state
-static ZVEI_Detector_t sDetector = {
-    .state = ZVEI_STATE_IDLE,
-};
-static uint16_t sToneTimeoutTicks;
+static ZVEI_Detector_t sDetector;
+static uint16_t sNowTicks;   // free running, only differences are used
 
-// Longest pause between two accepted symbols before the window is discarded.
-#define ZVEI_SYMBOL_TIMEOUT_TICKS 30  // 300 ms
+// BK4819 symbol index (tones sorted by frequency, 1060 ... 2600 Hz) to ZVEI symbol
+static const uint8_t sIndexToSymbol[ZVEI_TONE_COUNT] = {
+    1, 2, 3, 4, 5, 6, 7, 8, 9, 0, ZVEI_SYMBOL_R
+};
 
 void ZVEI_Init(void)
 {
-    memset(&sDetector, 0, sizeof(sDetector));
-    sDetector.state = ZVEI_STATE_IDLE;
-    sToneTimeoutTicks = 0;
+    ZVEI_Reset();
+}
+
+static void RestartWindow(uint8_t symbol)
+{
+    sDetector.detected_tones = 1;
+    sDetector.symbol[0] = symbol;
+    sDetector.start_tick[0] = sNowTicks;
+    sDetector.state = ZVEI_STATE_DETECTING;
 }
 
 void ZVEI_ProcessDetectedToneIndex(uint8_t tone_index)
 {
-    static const uint16_t frequencies[11] = {
-        ZVEI_FREQ_1060, ZVEI_FREQ_1160, ZVEI_FREQ_1270,
-        ZVEI_FREQ_1400, ZVEI_FREQ_1530, ZVEI_FREQ_1670,
-        ZVEI_FREQ_1830, ZVEI_FREQ_2000, ZVEI_FREQ_2200,
-        ZVEI_FREQ_2400, ZVEI_FREQ_2600
-    };
+    if (tone_index >= ZVEI_TONE_COUNT) {
+        return;
+    }
+    const uint8_t symbol = sIndexToSymbol[tone_index];
+    uint8_t count = sDetector.detected_tones;
 
-    if (tone_index >= 11) {
+    if (count == 0) {
+        RestartWindow(symbol);
         return;
     }
 
     // The decoder may report one long tone several times; a real repeated
     // digit is sent as the R tone.
-    if (sDetector.detected_tones > 0
-        && sDetector.detected_code[sDetector.detected_tones - 1] == frequencies[tone_index]) {
+    if (sDetector.symbol[count - 1] == symbol) {
         return;
     }
 
-    if (sDetector.detected_tones == 5) {
-        for (uint8_t i = 1; i < 5; i++) {
-            sDetector.detected_code[i - 1] = sDetector.detected_code[i];
-        }
-        sDetector.detected_tones = 4;
+    const uint16_t gap = (uint16_t)(sNowTicks - sDetector.start_tick[count - 1]);
+    if (gap < ZVEI_MIN_SYMBOL_TICKS) {
+        return;                     // transition glitch between two tones
+    }
+    if (gap > ZVEI_MAX_SYMBOL_TICKS) {
+        RestartWindow(symbol);      // too late for the same sequence
+        return;
     }
 
-    sDetector.detected_code[sDetector.detected_tones++] = frequencies[tone_index];
-    sDetector.current_freq_hz = frequencies[tone_index];
-    sDetector.state = sDetector.detected_tones == 5
-        ? ZVEI_STATE_DETECTED
-        : ZVEI_STATE_DETECTING;
-    sToneTimeoutTicks = ZVEI_SYMBOL_TIMEOUT_TICKS;
+    if (count == ZVEI_CODE_LENGTH) {
+        memmove(&sDetector.symbol[0], &sDetector.symbol[1], ZVEI_CODE_LENGTH - 1);
+        memmove(&sDetector.start_tick[0], &sDetector.start_tick[1],
+                (ZVEI_CODE_LENGTH - 1) * sizeof(sDetector.start_tick[0]));
+        count = ZVEI_CODE_LENGTH - 1;
+    }
+    sDetector.symbol[count] = symbol;
+    sDetector.start_tick[count] = sNowTicks;
+    sDetector.detected_tones = ++count;
+
+    sDetector.state = ZVEI_STATE_DETECTING;
+    if (count == ZVEI_CODE_LENGTH
+        && (uint16_t)(sNowTicks - sDetector.start_tick[0]) <= ZVEI_MAX_SEQUENCE_TICKS) {
+        sDetector.state = ZVEI_STATE_DETECTED;
+    }
 }
 
 void ZVEI_Tick10ms(void)
 {
-    if (sToneTimeoutTicks == 0) {
-        return;
-    }
+    sNowTicks++;
 
-    if (--sToneTimeoutTicks == 0) {
+    // Nothing arrived for longer than one symbol may take: the sequence is over
+    if (sDetector.detected_tones > 0
+        && (uint16_t)(sNowTicks - sDetector.start_tick[sDetector.detected_tones - 1])
+               > ZVEI_MAX_SYMBOL_TICKS) {
         ZVEI_Reset();
     }
 }
@@ -88,42 +107,11 @@ void ZVEI_Consume(void)
 
 bool ZVEI_MatchesCode(const ZVEI_Code_t *target_code)
 {
-    if (!target_code || sDetector.state != ZVEI_STATE_DETECTED) {
+    if (!target_code || sDetector.state != ZVEI_STATE_DETECTED
+        || sDetector.detected_tones != ZVEI_CODE_LENGTH) {
         return false;
     }
-
-    const uint16_t target_tones[5] = {
-        target_code->tone1, target_code->tone2, target_code->tone3,
-        target_code->tone4, target_code->tone5,
-    };
-
-    if (sDetector.detected_tones != 5) {
-        return false;
-    }
-
-    for (int i = 0; i < 5; i++) {
-        uint16_t detected = sDetector.detected_code[i];
-        uint16_t target = target_tones[i];
-        
-        uint16_t tolerance = target * ZVEI_FREQ_TOLERANCE_PCT / 100;
-        if (detected < target - tolerance || detected > target + tolerance) {
-            return false;
-        }
-    }
-    
-    return true;
-}
-
-uint16_t ZVEI_DigitToFrequency(uint8_t digit)
-{
-    static const uint16_t frequencies[11] = {
-        ZVEI_FREQ_2400, ZVEI_FREQ_1060, ZVEI_FREQ_1160,
-        ZVEI_FREQ_1270, ZVEI_FREQ_1400, ZVEI_FREQ_1530,
-        ZVEI_FREQ_1670, ZVEI_FREQ_1830, ZVEI_FREQ_2000,
-        ZVEI_FREQ_2200, ZVEI_FREQ_2600
-    };
-
-    return digit < 11 ? frequencies[digit] : 0;
+    return memcmp(sDetector.symbol, target_code->symbol, ZVEI_CODE_LENGTH) == 0;
 }
 
 bool ZVEI_CodeFromDigits(const char digits[5], ZVEI_Code_t *out_code)
@@ -132,13 +120,13 @@ bool ZVEI_CodeFromDigits(const char digits[5], ZVEI_Code_t *out_code)
         return false;
     }
 
-    uint8_t values[5];
-    for (uint8_t i = 0; i < 5; i++) {
+    uint8_t values[ZVEI_CODE_LENGTH];
+    for (uint8_t i = 0; i < ZVEI_CODE_LENGTH; i++) {
         char digit = digits[i];
         if (digit >= '0' && digit <= '9') {
             values[i] = (uint8_t)(digit - '0');
         } else if (digit == 'R' || digit == 'r') {
-            values[i] = 10;
+            values[i] = ZVEI_SYMBOL_R;
         } else {
             return false;
         }
@@ -150,29 +138,22 @@ bool ZVEI_CodeFromDigits(const char digits[5], ZVEI_Code_t *out_code)
 
 void ZVEI_CodeFromValues(const uint8_t values[5], ZVEI_Code_t *out_code)
 {
-    // A digit that repeats the previous tone is sent as the R tone (ZVEI rule),
-    // e.g. 30112 goes out as 301R2.
-    uint16_t tones[5];
+    // A digit that repeats the previously sent tone is sent as the R tone (ZVEI
+    // rule), e.g. 30112 goes out as 301R2 and 30111 as 301R1: the comparison is
+    // against the tone actually sent, so two R tones never follow each other.
     uint8_t previous = 0xFF;
 
-    for (uint8_t i = 0; i < 5; i++) {
-        const uint8_t sent = values[i] == previous ? 10 : values[i];
-        tones[i] = ZVEI_DigitToFrequency(sent);
-        previous = values[i];
+    for (uint8_t i = 0; i < ZVEI_CODE_LENGTH; i++) {
+        const uint8_t sent = values[i] == previous ? ZVEI_SYMBOL_R : values[i];
+        out_code->symbol[i] = sent;
+        previous = sent;
     }
-
-    out_code->tone1 = tones[0];
-    out_code->tone2 = tones[1];
-    out_code->tone3 = tones[2];
-    out_code->tone4 = tones[3];
-    out_code->tone5 = tones[4];
 }
 
 void ZVEI_Reset(void)
 {
     memset(&sDetector, 0, sizeof(sDetector));
     sDetector.state = ZVEI_STATE_IDLE;
-    sToneTimeoutTicks = 0;
 }
 
 ZVEI_State_t ZVEI_GetState(void)
@@ -182,15 +163,9 @@ ZVEI_State_t ZVEI_GetState(void)
 
 bool ZVEI_GetDetectedCode(ZVEI_Code_t *out_code)
 {
-    if (!out_code || sDetector.detected_tones != 5) {
+    if (!out_code || sDetector.detected_tones != ZVEI_CODE_LENGTH) {
         return false;
     }
-    
-    out_code->tone1 = sDetector.detected_code[0];
-    out_code->tone2 = sDetector.detected_code[1];
-    out_code->tone3 = sDetector.detected_code[2];
-    out_code->tone4 = sDetector.detected_code[3];
-    out_code->tone5 = sDetector.detected_code[4];
-    
+    memcpy(out_code->symbol, sDetector.symbol, ZVEI_CODE_LENGTH);
     return true;
 }

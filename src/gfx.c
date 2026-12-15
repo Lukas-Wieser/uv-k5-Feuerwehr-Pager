@@ -113,3 +113,23 @@ void GFX_InvertPage(uint8_t page, uint8_t x0, uint8_t x1)
     for (uint8_t x = x0; x <= x1 && x < LCD_WIDTH; x++)
         gFrameBuffer[page][x] ^= 0xFF;
 }
+
+void GFX_Battery(uint8_t x, uint8_t page, uint8_t fill)
+{
+    if (page >= LCD_PAGES || x + 13 > LCD_WIDTH)
+        return;
+    if (fill > 10)
+        fill = 10;
+    // body: columns 0..11 (frame), terminal: columns 12..13 -> 2 px, rows 0..6 of the page
+    for (uint8_t c = 0; c < 12; c++) {
+        uint8_t bits = 0;
+        if (c == 0 || c == 11)
+            bits = 0x7F;          // left and right edge
+        else
+            bits = 0x41;          // top and bottom edge
+        if (c >= 1 && c <= fill)
+            bits = 0x7F;          // filled column
+        gFrameBuffer[page][x + c] = bits;
+    }
+    gFrameBuffer[page][x + 12] = 0x1C;   // terminal
+}

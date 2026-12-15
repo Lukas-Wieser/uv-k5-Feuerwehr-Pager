@@ -86,6 +86,10 @@ class K5Console:
     def set_autoread(self, words: int) -> None:
         self.command(f"p {words:X}", "P")
 
+    def set_events(self, on: bool) -> None:
+        """Switch the asynchronous "I"/"D" lines on (they are off after power-up)."""
+        self.command(f"e {int(on)}", "S")
+
     def read_fifo(self, words: int) -> list[int]:
         return [int(w, 16) for w in self.command(f"d {words:X}", "D").split()[1:]]
 

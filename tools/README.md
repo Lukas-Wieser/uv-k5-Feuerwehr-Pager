@@ -29,6 +29,10 @@ subcommand) or set `K5_PORT`. `k5 ports` shows what's connected.
 
 Only one program can hold the serial port at a time.
 
+The console's asynchronous event lines (`I ...`, `D ...`) are off after every power-up;
+`e 1` switches them on (`K5Console.set_events(True)` from Python). While the RX power
+save option is on, register reads are unreliable between listening windows.
+
 ## Library
 
 The modules are usable from Python too: `k5tools.protocol.Link` (stock

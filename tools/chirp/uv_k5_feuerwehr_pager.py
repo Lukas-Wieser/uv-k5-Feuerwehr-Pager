@@ -14,7 +14,7 @@ from chirp.drivers import uvk5
 
 _PAGER_SETTINGS_OFFSET = 0x1D10
 _PAGER_SETTINGS_SIZE_V1 = 92
-_PAGER_SETTINGS_SIZE_V2 = 240     # layouts 2 and 3: 236 bytes of fields + alarm_start + padding
+_PAGER_SETTINGS_SIZE_V2 = 240     # layouts 2 and 3: 236 bytes of fields + alarm_start, channel_switch, rx_power_save + padding
 _PAGER_SETTINGS_MAGIC = b"NGAP"
 _UPLOAD_END = 0x1E00              # the calibration at 0x1E00 is never uploaded
 _UPLOAD_BLOCK = 0x80
@@ -26,6 +26,11 @@ _OFFSET_PIN_ENABLED = 10
 _OFFSET_POST_ALARM_RX = 11
 _OFFSET_ALARM_START = 236
 _OFFSET_CHANNEL_SWITCH = 237      # layout 3 only
+_OFFSET_RX_POWER_SAVE = 238       # layout 3 only, firmware with the receiver power saving
+_OFFSET_DISPLAY_FLAGS = 239       # layout 3 only: bits 0-3 display light time (index + 1), bit 4 battery symbol, bits 5-7 pager volume cut
+_BACKLIGHT_NAMES = ("5 s", "10 s", "20 s", "30 s", "60 s", "Immer an")
+_BATTERY_NAMES = ("Volt", "Symbol")
+_VOLUME_NAMES = ("Voll", "-3 dB", "-6 dB", "-9 dB", "-12 dB", "-15 dB", "-18 dB", "-24 dB")
 _DURATION_SECONDS = (5, 10, 15, 30, 45, 60)
 _DURATION_NAMES = tuple("{} s".format(s) for s in _DURATION_SECONDS)
 _ALARM_NAMES_V2 = ("440 Hz tone", "880 Hz tone", "Woop siren", "Wail siren",
@@ -40,7 +45,7 @@ _NAME_LENGTH_V3 = 14
 _CODE_CHARSET = "0123456789R-"
 _CODE_EMPTY = "-----"
 _NIBBLE_SYMBOLS = "0123456789R"
-_MODE_NAMES = ("Disabled", "Standard", "Listening")
+_MODE_NAMES = ("Radio-Mode", "Pager-Mode", "Pager+Radio")
 _ALARM_NAMES = ("440 Hz tone", "880 Hz tone", "Woop siren", "Wail siren",
                 "Custom 1", "Custom 2")
 _ZVEI_SYMBOLS = {
@@ -106,6 +111,13 @@ def _encode_name_v3(entry, name):
             pos = _name_bit_position(position * 6 + bit)
             stream = (stream & ~(1 << pos)) | (((value >> bit) & 1) << pos)
     return stream.to_bytes(14, "little")
+
+
+def _volume_level(stored):
+    """Stored volume bits to cut level (0 = default level 3, firmware setting)."""
+    if stored == 0:
+        return 3
+    return stored - 1 if stored - 1 < 3 else stored
 
 
 def _list_value(options, index, default):
@@ -208,6 +220,22 @@ class UVK5FeuerwehrPagerRadio(uvk5.UVK5Radio):
             self._pager_write(_OFFSET_ALARM_START, int(value))
         elif name == "pager.channel_switch" and version == 3:
             self._pager_write(_OFFSET_CHANNEL_SWITCH, 1 if bool(value) else 0)
+        elif name == "pager.rx_power_save" and version == 3:
+            self._pager_write(_OFFSET_RX_POWER_SAVE, 1 if bool(value) else 0)
+        elif name == "pager.backlight_time" and version == 3:
+            flags = self._pager_read(_OFFSET_DISPLAY_FLAGS)
+            flags = 0 if flags == 0xFF else flags
+            self._pager_write(_OFFSET_DISPLAY_FLAGS, (flags & 0xF0) | (int(value) + 1))
+        elif name == "pager.battery_symbol" and version == 3:
+            flags = self._pager_read(_OFFSET_DISPLAY_FLAGS)
+            flags = 0 if flags == 0xFF else flags
+            self._pager_write(_OFFSET_DISPLAY_FLAGS, (flags & 0xEF) | (0x10 if int(value) else 0))
+        elif name == "pager.volume_cut" and version == 3:
+            flags = self._pager_read(_OFFSET_DISPLAY_FLAGS)
+            flags = 0 if flags == 0xFF else flags
+            level = int(value)
+            stored = 0 if level == 3 else (level + 1 if level < 3 else level)
+            self._pager_write(_OFFSET_DISPLAY_FLAGS, (flags & 0x1F) | (stored << 5))
         elif name.startswith("pager.seq"):
             number, _, field = name[len("pager.seq"):].partition(".")
             if not number.isdigit() or not 1 <= int(number) <= _SEQUENCE_COUNT:
@@ -302,6 +330,23 @@ class UVK5FeuerwehrPagerRadio(uvk5.UVK5Radio):
                 "pager.channel_switch", "Kanalwechsel mit AUF/AB im Startbildschirm",
                 chirp_settings.RadioSettingValueBoolean(
                     data[_OFFSET_CHANNEL_SWITCH] == 1)))
+            group.append(chirp_settings.RadioSetting(
+                "pager.rx_power_save", "Empfaenger-Sparmodus (experimentell)",
+                chirp_settings.RadioSettingValueBoolean(
+                    data[_OFFSET_RX_POWER_SAVE] == 1)))
+            flags = data[_OFFSET_DISPLAY_FLAGS]
+            if flags == 0xFF:   # erased: defaults
+                flags = 0
+            time_index = (flags & 0x0F) - 1 if 1 <= (flags & 0x0F) <= len(_BACKLIGHT_NAMES) else 1
+            group.append(chirp_settings.RadioSetting(
+                "pager.backlight_time", "Display-Beleuchtung nach Tastendruck",
+                _list_value(_BACKLIGHT_NAMES, time_index, 1)))
+            group.append(chirp_settings.RadioSetting(
+                "pager.volume_cut", "Lautstaerke Pagerkanal und Alarmtoene",
+                _list_value(_VOLUME_NAMES, _volume_level(flags >> 5), 3)))
+            group.append(chirp_settings.RadioSetting(
+                "pager.battery_symbol", "Akkuanzeige",
+                _list_value(_BATTERY_NAMES, 1 if flags & 0x10 else 0, 0)))
 
         for index in range(_SEQUENCE_COUNT):
             offset = _SEQUENCE_OFFSET + index * _SEQUENCE_SIZE

@@ -12,10 +12,16 @@
 #define CHANNEL_ATTRIBUTES_BASE 0x0D60
 // Attribute byte (MSB first): scanlist1, scanlist2, compander[2], is_free, band[3]
 #define CHANNEL_ATTR_IS_FREE 0x08
-// Channel record bytes 11/12 (CHIRP UV-K5 layout): flags1 bit 4 = AM, flags2 bit 1 = narrow
+// Channel record bytes 11/12 (CHIRP UV-K5 layout): flags1 bit 4 = AM, bits 1-0 = offset
+// direction (1 plus, 2 minus), flags2 bit 1 = narrow, bits 3-2 = power, bit 0 = reversed.
+// Bytes 4-7 hold the offset, 8/9 the RX/TX tone code, 10 the tone types (TX in the high nibble).
 #define CHANNEL_FLAGS_OFFSET 11
 #define CHANNEL_FLAG_AM      0x10
 #define CHANNEL_FLAG_NARROW  0x02
+#define CHANNEL_FLAG_SHIFT   0x03
+#define CHANNEL_FLAG_REVERSE 0x01
+#define CHANNEL_TONE_OFFSET  4
+#define CHANNEL_MAX_FREQUENCY 130000000u
 
 bool CHANNEL_Read(uint8_t index, RadioChannel_t *channel)
 {
@@ -26,11 +32,14 @@ bool CHANNEL_Read(uint8_t index, RadioChannel_t *channel)
 	uint8_t raw_frequency[4];
 	uint8_t raw_name[CHANNEL_NAME_LENGTH];
 	uint8_t raw_flags[2];
+	uint8_t raw_tx[7];
 	uint8_t attributes;
 	EEPROM_ReadBuffer(CHANNEL_MEMORY_BASE + (uint16_t)index * CHANNEL_MEMORY_SIZE,
 					  raw_frequency, sizeof(raw_frequency));
 	EEPROM_ReadBuffer(CHANNEL_MEMORY_BASE + (uint16_t)index * CHANNEL_MEMORY_SIZE + CHANNEL_FLAGS_OFFSET,
 					  raw_flags, sizeof(raw_flags));
+	EEPROM_ReadBuffer(CHANNEL_MEMORY_BASE + (uint16_t)index * CHANNEL_MEMORY_SIZE + CHANNEL_TONE_OFFSET,
+					  raw_tx, sizeof(raw_tx));
 	EEPROM_ReadBuffer(CHANNEL_NAME_BASE + (uint16_t)index * CHANNEL_NAME_LENGTH,
 					  raw_name, sizeof(raw_name));
 	EEPROM_ReadBuffer(CHANNEL_ATTRIBUTES_BASE + index, &attributes, sizeof(attributes));
@@ -49,6 +58,27 @@ bool CHANNEL_Read(uint8_t index, RadioChannel_t *channel)
 	channel->bandwidth = (raw_flags[1] & CHANNEL_FLAG_NARROW)
 		? BK4819_FILTER_BW_NARROW : BK4819_FILTER_BW_WIDE;
 	memset(channel->name, 0, sizeof(channel->name));
+
+	// transmit side: raw_tx = offset[4], rx code, tx code, tone types
+	const uint32_t offset = (uint32_t)raw_tx[0] | ((uint32_t)raw_tx[1] << 8)
+		| ((uint32_t)raw_tx[2] << 16) | ((uint32_t)raw_tx[3] << 24);
+	const uint8_t shift = raw_flags[0] & CHANNEL_FLAG_SHIFT;
+	channel->tx_frequency = frequency;
+	if (shift == 1 || shift == 2) {
+		// "minus with offset = frequency" is how CHIRP marks a channel without transmission
+		if (offset > CHANNEL_MAX_FREQUENCY || (shift == 2 && offset >= frequency)) {
+			channel->tx_frequency = 0;
+		} else {
+			channel->tx_frequency = shift == 1 ? frequency + offset : frequency - offset;
+		}
+	}
+	channel->tx_power = (raw_flags[1] >> 2) & 3;
+	if (channel->tx_power > 2) {
+		channel->tx_power = 0;
+	}
+	const uint8_t tone_type = raw_tx[6] >> 4;
+	channel->tx_ctcss = (tone_type == 1 && raw_tx[5] < CHANNEL_CTCSS_COUNT) ? raw_tx[5] + 1 : 0;
+	channel->tx_unsupported = tone_type >= 2 || (raw_flags[1] & CHANNEL_FLAG_REVERSE);
 
 	uint8_t length = 0;
 	for (uint8_t i = 0; i < CHANNEL_NAME_LENGTH; i++) {
@@ -85,10 +115,11 @@ bool CHANNEL_ApplyToSettings(uint8_t index, const RadioChannel_t *channel)
 
 void CHANNEL_FormatMode(const RadioChannel_t *channel, char out[CHANNEL_MODE_TEXT_LENGTH])
 {
-	const char *modulation = channel->modulation == MOD_AM ? "AM" : "FM";
-	const char *bandwidth = channel->bandwidth == BK4819_FILTER_BW_WIDE ? " 25k" : " 12.5k";
-	strcpy(out, modulation);
-	strcat(out, bandwidth);
+	// AM, WFM (wide, 25 kHz) or NFM (narrow, 12.5 kHz and below)
+	if (channel->modulation == MOD_AM)
+		strcpy(out, "AM");
+	else
+		strcpy(out, channel->bandwidth == BK4819_FILTER_BW_WIDE ? "WFM" : "NFM");
 }
 
 bool CHANNEL_FindNext(uint8_t start_index, int direction, uint8_t *index, RadioChannel_t *channel)

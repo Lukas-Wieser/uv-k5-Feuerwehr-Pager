@@ -9,6 +9,7 @@
 #include "alarm.h"
 #include "audio.h"
 #include "battery.h"
+#include "fm.h"
 #include "board.h"
 #include "channel.h"
 #include "console.h"
@@ -23,11 +24,29 @@
 #include "zvei.h"
 
 #define FRAC_DIGITS         5     // decimal digits of MHz in 10 Hz units
-#define BACKLIGHT_TICKS     1000  // 10 s
 #define RSSI_TICKS          10    // 100 ms
 #define BATTERY_TICKS       50    // sample every 500 ms
 
+// Low battery warning for the 2S Li-ion pack: the status line shows LOW BAT and a short
+// beep repeats. Hysteresis keeps the warning from flickering when the voltage sags under
+// load. The beep is kept short and only sounds while the channel is quiet, because the
+// receiver is deaf while a tone plays.
+#define LOW_BAT_ON_10MV     680   // 6.80 V = about 3.40 V per cell
+#define LOW_BAT_OFF_10MV    700   // 7.00 V
+#define LOW_BAT_BEEP_TICKS  30000 // every 5 minutes
+#define LOW_BAT_BEEP_HZ     880
+#define LOW_BAT_BEEP_MS     150
+#define LOW_BAT_QUIET_DBM   (-100) // beep only below this RSSI (channel free)
+static bool     sLowBattery;
+static uint16_t sLowBatteryBeepTicks;
+
+static char     sChanEntry[4];      // channel number typed on the home screen
+static uint8_t  sChanLen;
+static uint8_t  sChanTicks;        // countdown in 10 ms ticks until a short entry is applied
+static char     sSquelchText[12];
 static uint16_t sBacklightTicks;
+static bool     sHomeFArmed;        // F pressed on the home screen, short press opens the FM radio
+static bool     sBacklightAlways;   // display light never times out
 static uint8_t  sRssiTicks;
 static int16_t  sRssi_dBm = -160;
 static bool     sDirty = true;
@@ -41,6 +60,43 @@ static bool     sBlinkOff;        // true in the dark/inverted phase
 // Pager mode state
 static bool sPagerMenuActive = false;
 static bool sMenuShortArmed;   // MENU went down and no long press happened yet
+
+// Key lock: a long press of F locks all keys including PTT, another one unlocks.
+static bool sLocked;
+
+// Transmit mode: hold * (long) and press PTT; after the transmit PIN PTT transmits instead of
+// opening the monitor. The mode is never stored, so it is off again after a restart.
+#define TX_STAR_WINDOW_TICKS 3     // PTT must follow the release of "*" within 30 ms
+static bool    sTxMode;
+static bool    sTxPinEntry;
+static uint8_t sTxPinDigits[4];
+static uint8_t sTxPinCount;
+static bool    sStarLong;          // "*" held long, still down
+static uint8_t sStarWindowTicks;   // "*" was released this moment (PTT takes over the key scan)
+static bool    sLastTx;
+static bool    sStarShortArmed;    // "*" went down and no long press happened yet
+
+// Short message on the home screen
+#define NOTICE_TICKS 200
+static const char *sNotice;
+static uint8_t     sNoticeTicks;
+
+// Name of the current mode for the home screen
+static const char *ModeLabel(void)
+{
+    switch (gSettingsPager.mode) {
+    case PAGER_MODE_DISABLED:  return "Radio-Mode";
+    case PAGER_MODE_LISTENING: return "Pager+Radio";
+    default:                   return "Pager-Mode";
+    }
+}
+
+static void ShowNotice(const char *text)
+{
+    sNotice = text;
+    sNoticeTicks = NOTICE_TICKS;
+    sDirty = true;
+}
 
 // Alarm screen list, newest alarm first: running/unacknowledged alarms, then the
 // history of dismissed ones. A separator line sits between the two groups and wherever
@@ -67,6 +123,9 @@ static bool AlarmSeparatorBefore(uint8_t k)
         return false;
     if (k == ALARM_GetEventCount())
         return true;
+    // Entries read back after a power-up have no time: one group, apart from newer ones
+    if (newer.restored || older.restored)
+        return newer.restored != older.restored;
     const uint32_t gap = newer.time_s > older.time_s
         ? newer.time_s - older.time_s
         : older.time_s - newer.time_s;
@@ -115,6 +174,20 @@ static void ScrollAlarmScreen(bool down)
 
 // ---------------------------------------------------------------- helpers
 
+static void AppendNumber(char *out, uint32_t v)   // not padded
+{
+    char digits[10];
+    uint8_t n = 0;
+    out += strlen(out);
+    do {
+        digits[n++] = (char)('0' + v % 10);
+        v /= 10;
+    } while (v && n < sizeof(digits));
+    while (n)
+        *out++ = digits[--n];
+    *out = '\0';
+}
+
 static void U32ToDec(uint32_t v, char *out, uint8_t width)  // zero-padded
 {
     for (int i = width - 1; i >= 0; i--) {
@@ -124,10 +197,37 @@ static void U32ToDec(uint32_t v, char *out, uint8_t width)  // zero-padded
     out[width] = '\0';
 }
 
+static bool DisplayLit(void)
+{
+    return sBacklightTicks > 0 || sBlinking;
+}
+
+// Unit of an age in seconds: "45s", "12m", "3h", "2d"
+static void AppendAge(char *out, uint32_t seconds)
+{
+    char unit = 's';
+    if (seconds >= 86400u) { seconds /= 86400u; unit = 'd'; }
+    else if (seconds >= 3600u) { seconds /= 3600u; unit = 'h'; }
+    else if (seconds >= 60u) { seconds /= 60u; unit = 'm'; }
+    if (seconds > 99)
+        seconds = 99;
+    AppendNumber(out, seconds);
+    const size_t n = strlen(out);
+    out[n] = unit;
+    out[n + 1] = '\0';
+}
+
 static void WakeBacklight(void)
 {
+    // Changes made while the backlight was off were not drawn: catch up now
+    if (!DisplayLit())
+        sDirty = true;
     BOARD_SetBacklight(gSettings.backlight);
-    sBacklightTicks = BACKLIGHT_TICKS;
+    // 0 seconds = always on: the counter stays at 1 and never runs down
+    const uint16_t seconds =
+        SETTINGS_PAGER_BacklightSeconds(SETTINGS_PAGER_GetBacklightTime());
+    sBacklightTicks = seconds ? (uint16_t)(seconds * 100u) : 1;
+    sBacklightAlways = seconds == 0;
 }
 
 static void UpdateBlinking(void)
@@ -154,6 +254,64 @@ static void UpdateBlinking(void)
         WakeBacklight();
         sDirty = true;
     }
+}
+
+// A silenced alarm that nobody acknowledged flashes the red LED briefly every 2 s. The LED
+// needs no audio, so the receiver keeps listening, and it costs next to no power.
+#define REMINDER_PERIOD_TICKS 200
+#define REMINDER_ON_TICKS     8
+static uint8_t sReminderTicks;
+static bool    sReminderLed;
+
+static void UpdateReminder(void)
+{
+    if (RADIO_IsTransmitting())
+        return;   // the red LED shows the transmission
+    const bool pending = gSettingsPager.mode != PAGER_MODE_DISABLED && ALARM_HasPending();
+    bool led = false;
+
+    if (pending) {
+        if (++sReminderTicks >= REMINDER_PERIOD_TICKS)
+            sReminderTicks = 0;
+        led = sReminderTicks < REMINDER_ON_TICKS;
+    } else {
+        sReminderTicks = 0;
+    }
+
+    if (led != sReminderLed) {
+        sReminderLed = led;
+        BK4819_ToggleGpioOut(BK4819_GPIO5_PIN1_RED, led);
+    }
+}
+
+static void UpdateLowBattery(void)
+{
+    // The voltage drops while the speaker plays, so only judge it without sound
+    if (!AUDIO_IsPlaying()) {
+        const uint16_t v = BATTERY_Get10mV();
+        if (!sLowBattery && v < LOW_BAT_ON_10MV) {
+            sLowBattery = true;
+            sLowBatteryBeepTicks = 0;   // first beep as soon as the channel allows
+            sDirty = true;
+        } else if (sLowBattery && v >= LOW_BAT_OFF_10MV) {
+            sLowBattery = false;
+            sDirty = true;
+        }
+    }
+
+    if (!sLowBattery)
+        return;
+    if (sLowBatteryBeepTicks > 0) {
+        sLowBatteryBeepTicks--;
+        return;
+    }
+    // Never over an alarm, a menu preview or a busy channel
+    if (ALARM_IsRunning() || AUDIO_IsPlaying() || sPagerMenuActive || RADIO_IsSleeping()
+        || RADIO_IsTransmitting()
+        || RADIO_IsMonitoring() || sRssi_dBm >= LOW_BAT_QUIET_DBM)
+        return;
+    AUDIO_PlayTone(LOW_BAT_BEEP_HZ, LOW_BAT_BEEP_MS);
+    sLowBatteryBeepTicks = LOW_BAT_BEEP_TICKS;
 }
 
 static void Blit(void)
@@ -187,6 +345,26 @@ static char PagerMenuKey(KEY_Code_t k)
     }
 }
 
+// Apply the channel number typed on the home screen
+static void ApplyChannelEntry(void)
+{
+    uint16_t number = 0;
+    for (uint8_t i = 0; i < sChanLen; i++)
+        number = (uint16_t)(number * 10 + (uint8_t)(sChanEntry[i] - '0'));
+    sChanLen = 0;
+    sDirty = true;
+
+    RadioChannel_t channel;
+    if (number >= 1 && number <= CHANNEL_COUNT
+        && CHANNEL_Read((uint8_t)(number - 1), &channel)
+        && CHANNEL_ApplyToSettings((uint8_t)(number - 1), &channel)) {
+        SETTINGS_Save();
+        RADIO_Apply();
+    } else {
+        ShowNotice("NO SUCH CHANNEL");
+    }
+}
+
 static void SwitchChannel(int direction)
 {
     const uint8_t start = gSettings.channel_number > 0
@@ -201,9 +379,139 @@ static void SwitchChannel(int direction)
     }
 }
 
+static void HandleTxPinKey(KEY_Code_t k)
+{
+    if (k <= KEY_9) {   // KEY_0 is the first key code
+        sTxPinDigits[sTxPinCount++] = (uint8_t)(k - KEY_0);
+        if (sTxPinCount >= 4) {
+            sTxPinEntry = false;
+            if (SETTINGS_CheckTxPin(sTxPinDigits)) {
+                sTxMode = true;
+                // transmitting makes sense only while listening; not saved, so a restart
+                // brings back the configured mode
+                if (gSettingsPager.mode == PAGER_MODE_STANDARD)
+                    gSettingsPager.mode = PAGER_MODE_LISTENING;
+                ShowNotice("TX MODE ON");
+            } else {
+                ShowNotice("WRONG PIN");
+            }
+            memset(sTxPinDigits, 0, sizeof(sTxPinDigits));
+        }
+    } else if (k == KEY_DOWN && sTxPinCount > 0) {
+        sTxPinCount--;
+    } else if (k == KEY_EXIT) {
+        sTxPinEntry = false;
+    }
+    sDirty = true;
+}
+
+// "*" short press: Pager-Mode -> Pager+Radio -> Radio-Mode -> Pager-Mode
+static void TogglePagerMode(void)
+{
+    switch (gSettingsPager.mode) {
+    case PAGER_MODE_STANDARD:  gSettingsPager.mode = PAGER_MODE_LISTENING; break;
+    case PAGER_MODE_LISTENING: gSettingsPager.mode = PAGER_MODE_DISABLED;  break;
+    default:                   gSettingsPager.mode = PAGER_MODE_STANDARD;  break;
+    }
+    SETTINGS_PAGER_Save();
+    ShowNotice(ModeLabel());
+}
+
 static void HandleKey(KeyEvent_t ev)
 {
     const KEY_Code_t k = ev.key;
+
+    // The release of PTT always ends a transmission or the monitor, even with the keys locked
+    if (k == KEY_PTT && ev.type == KEV_RELEASE) {
+        RADIO_TxStop();   // also lifts the block after the 60 s limit
+        RADIO_SetMonitor(false);
+        sDirty = true;
+        return;
+    }
+
+    // F long: lock / unlock (not inside the pager menu, where F types the R tone)
+    if (!sPagerMenuActive && k == KEY_F && ev.type == KEV_LONG && !RADIO_IsTransmitting()) {
+        sLocked = !sLocked;
+        sTxPinEntry = false;
+        sStarLong = false;
+        sStarWindowTicks = 0;
+        sMenuShortArmed = false;
+        FM_ClearArmed();
+        sHomeFArmed = false;
+        ShowNotice(sLocked ? "KEYS LOCKED" : "KEYS UNLOCKED");
+        return;
+    }
+    if (sLocked) {
+        // The one thing the lock lets through: EXIT and PTT silence a running alarm
+        if ((k == KEY_EXIT || k == KEY_PTT) && ev.type == KEV_PRESS
+            && gSettingsPager.mode != PAGER_MODE_DISABLED && ALARM_Silence())
+            sDirty = true;
+        return;
+    }
+
+    if (sTxPinEntry) {
+        if (ev.type == KEV_PRESS)
+            HandleTxPinKey(k);
+        return;
+    }
+
+    // FM radio: it takes the keys while it is open (not inside the pager menu)
+    if (FM_IsActive() && !sPagerMenuActive && FM_HandleKey(ev)) {
+        sDirty = true;
+        return;
+    }
+
+    // F short press on the home screen opens the FM radio (long press = key lock)
+    if (!sPagerMenuActive && !FM_IsActive() && k == KEY_F) {
+        if (ev.type == KEV_PRESS) {
+            sHomeFArmed = true;
+        } else if (ev.type == KEV_RELEASE && sHomeFArmed) {
+            sHomeFArmed = false;
+            if (!RADIO_IsTransmitting() && !ALARM_IsRunning()
+                && !(gSettingsPager.mode != PAGER_MODE_DISABLED && ALARM_IsScreenVisible())) {
+                FM_Start();
+                sDirty = true;
+            }
+        }
+        return;
+    }
+
+    // Number keys on the home screen type a channel number (1..200): applied after the third
+    // digit or after a short pause; EXIT cancels
+    if (!sPagerMenuActive && k <= KEY_9 && ev.type == KEV_PRESS
+        && !(gSettingsPager.mode != PAGER_MODE_DISABLED && ALARM_IsScreenVisible())) {
+        if (sChanLen < 3) {
+            sChanEntry[sChanLen++] = (char)('0' + (k - KEY_0));
+            sChanTicks = 150;
+            sDirty = true;
+            if (sChanLen == 3)
+                ApplyChannelEntry();
+        }
+        return;
+    }
+    if (!sPagerMenuActive && sChanLen > 0 && k == KEY_EXIT && ev.type == KEV_PRESS) {
+        sChanLen = 0;
+        sDirty = true;
+        return;
+    }
+
+    // "*" held long, then PTT: switch the transmit mode on (PIN) or off
+    if (!sPagerMenuActive && k == KEY_STAR) {
+        if (ev.type == KEV_PRESS) {
+            sStarShortArmed = true;
+        } else if (ev.type == KEV_LONG) {
+            sStarLong = true;
+            sStarShortArmed = false;
+        } else if (ev.type == KEV_RELEASE) {
+            if (sStarLong)
+                sStarWindowTicks = TX_STAR_WINDOW_TICKS;
+            else if (sStarShortArmed)
+                TogglePagerMode();
+            sStarLong = false;
+            sStarShortArmed = false;
+            return;
+        }
+    }
 
     // MENU: a long press opens the pager menu, a short press (seen on release) opens the
     // alarm screen
@@ -254,7 +562,10 @@ static void HandleKey(KeyEvent_t ev)
         if (gSettings.squelch != previous) {
             SETTINGS_Save();
             RADIO_Apply();
-            sDirty = true;
+            strcpy(sSquelchText, "SQUELCH ");
+            sSquelchText[8] = (char)('0' + gSettings.squelch);
+            sSquelchText[9] = '\0';
+            ShowNotice(sSquelchText);
         }
         return;
     }
@@ -277,7 +588,8 @@ static void HandleKey(KeyEvent_t ev)
         if (gSettingsPager.mode != PAGER_MODE_DISABLED && ALARM_IsScreenVisible()) {
             ScrollAlarmScreen(k == KEY_DOWN);
             sDirty = true;
-        } else if (gSettingsPager.channel_switch && ev.type == KEV_PRESS) {
+        } else if (gSettingsPager.channel_switch) {
+            // held key: KEV_REPEAT every 100 ms scrolls quickly through the channels
             SwitchChannel(k == KEY_UP ? 1 : -1);
             sDirty = true;
         }
@@ -286,14 +598,41 @@ static void HandleKey(KeyEvent_t ev)
 
     if (k == KEY_PTT) {
         if (ev.type == KEV_PRESS) {
+            if (sStarWindowTicks > 0) {
+                sStarWindowTicks = 0;
+                if (sTxMode) {
+                    sTxMode = false;
+                    ShowNotice("TX MODE OFF");
+                } else {
+                    sTxPinEntry = true;
+                    sTxPinCount = 0;
+                }
+                sDirty = true;
+                return;
+            }
             // In pager mode, PTT silences a running alarm; it never closes the alarm screen
             if (gSettingsPager.mode != PAGER_MODE_DISABLED && ALARM_Silence()) {
                 sDirty = true;
                 return;
             }
-            RADIO_SetMonitor(true);
+            if (sTxMode) {
+                RadioChannel_t channel;
+                if (gSettings.channel_number == 0
+                    || !CHANNEL_Read(gSettings.channel_number - 1, &channel)) {
+                    ShowNotice("NO CHANNEL");
+                } else {
+                    switch (RADIO_TxStart(&channel)) {
+                    case RADIO_TX_OK:             break;
+                    case RADIO_TX_BAD_FREQUENCY:  ShowNotice("NO TX ON THIS QRG"); break;
+                    case RADIO_TX_NO_CALIBRATION: ShowNotice("NO TX CALIBRATION"); break;
+                    case RADIO_TX_UNSUPPORTED:    ShowNotice("TX NOT SUPPORTED"); break;
+                    default:                      ShowNotice("TX BLOCKED"); break;
+                    }
+                }
+            } else {
+                RADIO_SetMonitor(true);
+            }
         }
-        if (ev.type == KEV_RELEASE) RADIO_SetMonitor(false);
         sDirty = true;
         return;
     }
@@ -311,6 +650,22 @@ static void FormatVolts(uint16_t v10mV, char *out)
     strcat(out, "V");
 }
 
+void APP_DrawBattery(unsigned char right_x)
+{
+    char buf[12];
+    if (sLowBattery) {
+        GFX_TextRight(right_x, 0, "LOW BAT");
+    } else if (SETTINGS_PAGER_GetBatterySymbol()) {
+        const uint16_t v = BATTERY_Get10mV();
+        const uint8_t fill = v <= 640 ? 0 : (v >= 820 ? 10 : (uint8_t)((v - 640) / 18));
+        const uint8_t bx = (uint8_t)(right_x - 13);
+        GFX_Battery(bx, 0, fill);
+    } else {
+        FormatVolts(BATTERY_Get10mV(), buf);
+        GFX_TextRight(right_x, 0, buf);
+    }
+}
+
 static void DrawStatusLine(void)
 {
     char buf[24];
@@ -320,15 +675,42 @@ static void DrawStatusLine(void)
         .bandwidth = gSettings.bandwidth,
     };
     CHANNEL_FormatMode(&tuned, mode);
+    // squelch level behind the modulation, e.g. "NFM  SQ3"
+    strcat(mode, "  SQ");
+    const size_t mode_length = strlen(mode);
+    mode[mode_length] = (char)('0' + gSettings.squelch);
+    mode[mode_length + 1] = '\0';
     GFX_Text(0, 0, mode);
 
-    // right side: "7.84V SQ3"
-    FormatVolts(BATTERY_Get10mV(), buf);
-    strcat(buf, " SQ");
-    const size_t n = strlen(buf);
-    buf[n] = '0' + gSettings.squelch;
-    buf[n + 1] = '\0';
-    GFX_TextRight(LCD_WIDTH, 0, buf);
+    // right side: battery (volts or symbol) and the channel number. The number sits at the
+    // right edge in a field of three digits, so the battery does not move when the number
+    // gets two or three digits. While a number is typed it shows the digits.
+    char channel[5];
+    channel[0] = '\0';
+    if (sChanLen > 0) {
+        strncat(channel, sChanEntry, sChanLen);
+        strcat(channel, "_");
+    } else if (gSettings.channel_number > 0) {
+        U32ToDec(gSettings.channel_number, channel,
+                 gSettings.channel_number >= 100 ? 3 : (gSettings.channel_number >= 10 ? 2 : 1));
+    } else {
+        strcpy(channel, "--");
+    }
+    GFX_TextRight(LCD_WIDTH, 0, channel);
+
+    const uint8_t field = 3 * (GFX_CHAR_W + 1);   // width of three digits
+    if (SETTINGS_PAGER_GetBatterySymbol() && !sLowBattery) {
+        // 6.4 V (empty) .. 8.2 V (full) on the 2S pack, in 10 steps, two blanks before the number
+        const uint16_t v = BATTERY_Get10mV();
+        const uint8_t fill = v <= 640 ? 0 : (v >= 820 ? 10 : (uint8_t)((v - 640) / 18));
+        GFX_Battery((uint8_t)(LCD_WIDTH - field - 2 * (GFX_CHAR_W + 1) - 13), 0, fill);
+    } else {
+        if (sLowBattery)
+            strcpy(buf, "LOW BAT");
+        else
+            FormatVolts(BATTERY_Get10mV(), buf);
+        GFX_TextRight((uint8_t)(LCD_WIDTH - field - (GFX_CHAR_W + 1)), 0, buf);   // one blank
+    }
     GFX_HLine(0, LCD_WIDTH - 1, 9);
 }
 
@@ -375,10 +757,43 @@ static void DrawChannelHome(void)
                  4, frequency);
     }
 
-    if (RADIO_IsMonitoring())
+    if (RADIO_IsTransmitting())
+        GFX_TextRight(LCD_WIDTH, 5, "TX");
+    else if (RADIO_IsMonitoring())
         GFX_TextRight(LCD_WIDTH, 5, "MON");
     else if (RADIO_IsAudioOpen())
         GFX_TextRight(LCD_WIDTH, 5, "RX");
+
+    char flags[12];
+    flags[0] = '\0';
+    if (sLocked)
+        strcpy(flags, "LOCK");
+    if (sTxMode)
+        strcat(flags, sLocked ? " TX-ON" : "TX-ON");
+    if (flags[0])
+        GFX_Text((uint8_t)((LCD_WIDTH - GFX_TextWidth(flags)) / 2), 5, flags);
+
+    if (sNoticeTicks) {
+        const uint8_t width = GFX_TextWidth(sNotice);
+        GFX_Text(width < LCD_WIDTH ? (LCD_WIDTH - width) / 2 : 0, 6, sNotice);
+    } else {
+        const char *label = ModeLabel();
+        GFX_Text((uint8_t)((LCD_WIDTH - GFX_TextWidth(label)) / 2), 6, label);
+    }
+}
+
+static void DrawTxPin(void)
+{
+    char progress[5] = "____";
+
+    GFX_Clear();
+    GFX_Text(0, 0, "TX MODE");
+    GFX_Text(0, 2, "Transmit PIN:");
+    for (uint8_t i = 0; i < sTxPinCount; i++)
+        progress[i] = '*';
+    GFX_Text(0, 3, progress);
+    GFX_Text(0, 6, "DOWN=Back");
+    GFX_Text(0, 7, "EXIT=Cancel");
 }
 
 static void DrawRssi(void)
@@ -402,23 +817,58 @@ static void DrawRssi(void)
 
 static void DrawAlarmScreen(void)
 {
-    char buf[PAGER_SEQUENCE_NAME_LENGTH + 1];
     char line[4 + PAGER_SEQUENCE_NAME_LENGTH + 1];
 
     GFX_Clear();
-    GFX_Text(0, 0, ALARM_GetEventCount() > 0 ? "*** ALARM ***" : "ALARM HISTORY");
+    const char *title = ALARM_GetEventCount() > 0 ? "ALARM" : "HISTORY";
+    GFX_Text(0, 0, title);
 
-    // scroll position, e.g. "2/5"
+    // right side of the header: scroll position and age of the top entry, "2/5 12m ago".
+    // Parts that do not fit next to the title are dropped: " ago", then the position.
     const uint8_t total = AlarmRowCount();
     const uint8_t max_scroll = total > ALARM_ROWS_VISIBLE ? total - ALARM_ROWS_VISIBLE : 0;
     if (sAlarmScroll > max_scroll)
         sAlarmScroll = max_scroll;
+    char pos[10];
+    pos[0] = '\0';
     if (total > ALARM_ROWS_VISIBLE) {
-        U32ToDec(sAlarmScroll + 1, buf, sAlarmScroll + 1 >= 10 ? 2 : 1);
-        strcat(buf, "/");
-        U32ToDec(total, buf + strlen(buf), total >= 10 ? 2 : 1);
-        GFX_TextRight(LCD_WIDTH, 0, buf);
+        AppendNumber(pos, sAlarmScroll + 1u);
+        strcat(pos, "/");
+        AppendNumber(pos, total);
+        strcat(pos, " ");
     }
+    char age[8];
+    age[0] = '\0';
+    bool restored = false;
+    AlarmEntry_t top;
+    for (uint8_t r = sAlarmScroll; r < total; r++) {
+        const AlarmRowKind_t kind = AlarmGetRow(r, &top);
+        if (kind == ROW_ENTRY) {
+            restored = top.restored;
+            if (!restored) {
+                const uint32_t now = ALARM_GetUptimeSeconds();
+                AppendAge(age, now > top.time_s ? now - top.time_s : 0);
+            }
+            break;
+        }
+        if (kind == ROW_NONE)
+            break;
+    }
+    char head[24];
+    const uint8_t room = (uint8_t)(LCD_WIDTH - GFX_TextWidth(title) - (GFX_CHAR_W + 1));
+    for (uint8_t attempt = 0; attempt < 4; attempt++) {
+        head[0] = '\0';
+        if (attempt < 2)
+            strcat(head, pos);
+        strcat(head, restored ? "earlier" : age);
+        if ((attempt & 1) == 0 && !restored && age[0] != '\0')
+            strcat(head, " ago");
+        if (GFX_TextWidth(head) <= room)
+            break;
+        if (attempt == 3)
+            head[0] = '\0';
+    }
+    GFX_TextRight(LCD_WIDTH, 0, head);
 
     for (uint8_t row = 0; row < ALARM_ROWS_VISIBLE && sAlarmScroll + row < total; row++) {
         const uint8_t page = 1 + row * 2;
@@ -448,8 +898,20 @@ static void DrawAlarmScreen(void)
 
 static void Render(void)
 {
+    if (sTxPinEntry) {
+        DrawTxPin();
+        Blit();
+        return;
+    }
+
     if (sPagerMenuActive) {
         MENU_PAGER_Draw();
+        Blit();
+        return;
+    }
+
+    if (FM_IsActive()) {
+        FM_Draw();
         Blit();
         return;
     }
@@ -480,6 +942,8 @@ void APP_Init(void)
 {
     WakeBacklight();
     SETTINGS_PAGER_Load();
+    FM_Init();
+    RADIO_ApplyVolume();
     ALARM_Init();
     ZVEI_Init();
     MENU_PAGER_Init();
@@ -502,7 +966,24 @@ void APP_Tick10ms(void)
         HandleKey(ev);
     }
 
+    if (sStarWindowTicks > 0)
+        sStarWindowTicks--;
+    if (sChanLen > 0 && sChanTicks > 0 && --sChanTicks == 0)
+        ApplyChannelEntry();
+    if (sNoticeTicks > 0 && --sNoticeTicks == 0)
+        sDirty = true;
+
+    FM_Tick10ms();
+    if (FM_IsActive()) {
+        static uint8_t fmRedrawTicks;
+        if (++fmRedrawTicks >= 10) {   // frequency during the seek, signal bar
+            fmRedrawTicks = 0;
+            sDirty = true;
+        }
+    }
     CONSOLE_Poll();
+    // The receiver may only nap while nobody looks at or operates the device
+    RADIO_SetPowerSaveAllowed(!DisplayLit() && !sPagerMenuActive && !FM_IsActive());
     RADIO_Poll();
     AUDIO_Tick10ms();   // also drives menu previews when the pager is disabled
 
@@ -540,7 +1021,9 @@ void APP_Tick10ms(void)
         const int16_t r = RADIO_GetRSSI_dBm();
         if (r != sRssi_dBm) {
             sRssi_dBm = r;
-            sDirty = true;
+            // The RSSI changes constantly; nobody sees the redraw with the backlight off
+            if (DisplayLit())
+                sDirty = true;
         }
     }
 
@@ -561,10 +1044,19 @@ void APP_Tick10ms(void)
         sDirty = true;
     }
 
+    if (RADIO_IsTransmitting() != sLastTx) {
+        sLastTx = RADIO_IsTransmitting();
+        sDirty = true;
+        if (!sLastTx && BOARD_IsPttPressed())
+            ShowNotice("TX TIME LIMIT");
+    }
+
+    UpdateLowBattery();
+    UpdateReminder();
     UpdateBlinking();
 
     // The backlight stays under control of the blinking while an alarm runs
-    if (!sBlinking && sBacklightTicks && --sBacklightTicks == 0)
+    if (!sBlinking && !sBacklightAlways && sBacklightTicks && --sBacklightTicks == 0)
         BOARD_SetBacklight(0);
 
     if (sDirty) {

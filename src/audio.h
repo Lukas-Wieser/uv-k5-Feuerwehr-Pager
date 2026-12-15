@@ -14,6 +14,12 @@ void AUDIO_Init(void);
 // duration_ms: how long to play (0 = loop indefinitely until stop)
 void AUDIO_PlayTone(uint16_t freq, uint16_t duration_ms);
 
+// Same tone as a beep: AUDIO_BEEP_ON_MS on, AUDIO_BEEP_OFF_MS off, repeated. The receiver
+// listens again in every pause.
+#define AUDIO_BEEP_ON_MS  500
+#define AUDIO_BEEP_OFF_MS 500
+void AUDIO_PlayBeepTone(uint16_t freq, uint16_t duration_ms);
+
 // Start playing a siren pattern
 // pattern: 0 = woop-woop, 1 = continuous wail
 // duration_ms: how long to play (0 = loop indefinitely)

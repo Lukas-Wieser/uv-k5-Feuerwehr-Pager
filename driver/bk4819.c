@@ -583,11 +583,26 @@ void BK4819_SetToneFrequency(uint16_t frequency_hz)
         (uint16_t)(((uint32_t)frequency_hz * 1353245u + (1u << 16)) >> 17));
 }
 
+static uint8_t sToneGain = 96;
+
+void BK4819_SetToneGain(uint8_t gain)
+{
+    sToneGain = gain > 127 ? 127 : gain;
+}
+
+void BK4819_SetRxGain(uint8_t gain2)
+{
+    // REG_48 <9:4> AF Rx gain-2, 0.5 dB per step
+    uint16_t reg = BK4819_ReadRegister(BK4819_REG_48);
+    reg = (uint16_t)((reg & ~(0x3Fu << 4)) | ((uint16_t)(gain2 > 63 ? 63 : gain2) << 4));
+    BK4819_WriteRegister(BK4819_REG_48, reg);
+}
+
 void BK4819_StartTone(uint16_t frequency_hz)
 {
     BK4819_WriteRegister(BK4819_REG_50, 0xBB20);   // enter TX mute while the tone path is set up
     BK4819_SetAF(BK4819_AF_BEEP);
-    BK4819_WriteRegister(BK4819_REG_70, BK4819_REG_70_ENABLE_TONE1 | (96u << BK4819_REG_70_SHIFT_TONE1_TUNING_GAIN));
+    BK4819_WriteRegister(BK4819_REG_70, BK4819_REG_70_ENABLE_TONE1 | ((uint16_t)sToneGain << BK4819_REG_70_SHIFT_TONE1_TUNING_GAIN));
     BK4819_WriteRegister(BK4819_REG_30, 0);
     BK4819_WriteRegister(BK4819_REG_30,
         BK4819_REG_30_ENABLE_AF_DAC |
@@ -742,6 +757,49 @@ void BK4819_DisableVox(void)
 {
     const uint16_t Value = BK4819_ReadRegister(BK4819_REG_31);
     BK4819_WriteRegister(BK4819_REG_31, Value & 0xFFFB);
+}
+
+void BK4819_PrepareTransmit(void)
+{
+    // ExitBypass: AF muted, original register value
+    BK4819_SetAF(BK4819_AF_MUTE);
+    BK4819_WriteRegister(BK4819_REG_7E, 0x302E);
+    // ExitTxMute
+    BK4819_WriteRegister(BK4819_REG_50, 0x3B20);
+    // TX on: DSP/XTAL/band gap on, TX link with mic ADC and TX DSP
+    BK4819_WriteRegister(BK4819_REG_37, 0x1D0F);
+    BK4819_WriteRegister(BK4819_REG_52, 0x028F);
+    BK4819_WriteRegister(BK4819_REG_30, 0x0000);
+    BK4819_WriteRegister(BK4819_REG_30, 0xC1FE);
+}
+
+void BK4819_SetupPowerAmplifier(uint8_t bias, uint32_t frequency)
+{
+    // REG_36 <15:8> PA bias, <7> enable, <5:0> gain; the original firmware uses
+    // 0x08 below 280 MHz and 0x22 above
+    const uint8_t gain = frequency < 28000000 ? 0x08 : 0x22;
+    BK4819_WriteRegister(BK4819_REG_36, (uint16_t)(((uint16_t)bias << 8) | 0x80u | gain));
+}
+
+void BK4819_SetMicGain(uint8_t tuning)
+{
+    BK4819_WriteRegister(BK4819_REG_7D, 0xE940 | (tuning & 0x1F));
+}
+
+void BK4819_EnterTxMute(void)
+{
+    BK4819_WriteRegister(BK4819_REG_50, 0xBB20);
+}
+
+void BK4819_ExitSubAu(void)
+{
+    BK4819_WriteRegister(BK4819_REG_51, 0x0000);
+}
+
+void BK4819_SetCTCSSFrequency(uint32_t frequency_x10)
+{
+    BK4819_WriteRegister(BK4819_REG_51, 0x904A);   // CTCSS on, transmit level as the original firmware
+    BK4819_WriteRegister(BK4819_REG_07, BK4819_REG_07_MODE_CTC1 | ((frequency_x10 * 2065u) / 1000u));
 }
 
 void BK4819_Sleep(void)

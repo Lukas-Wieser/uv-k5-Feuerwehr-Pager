@@ -30,6 +30,7 @@ def main() -> None:
     args = parser.parse_args()
 
     with K5Console(args.port) as k:
+        k.set_events(True)
         # park the spare detectors at ~0 Hz so they cannot answer
         for spare in (11, 12, 13, 14):
             if spare != args.index:

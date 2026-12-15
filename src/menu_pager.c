@@ -13,6 +13,7 @@
 
 #include "menu_pager.h"
 #include "alarm.h"
+#include "audio.h"
 #include "channel.h"
 #include "radio.h"
 #include "settings.h"
@@ -23,6 +24,8 @@
 
 #define ALARM_PREVIEW_MS      3000
 #define LIST_ROWS             6
+#define MAIN_ITEM_COUNT       11
+#define MAIN_ROWS             6   // pages 1-6, page 0 holds the title, page 7 the hint
 #define EDIT_FIELD_COUNT      5
 #define FIELD_NAME            0
 #define FIELD_CODE            1
@@ -37,6 +40,9 @@ typedef struct {
 	bool pin_error;
 	bool pin_authenticated;
 	bool pin_new;   // entering a new admin PIN
+
+	uint8_t main_sel;   // selected item of the main menu
+	uint8_t main_top;   // first visible item of the main menu
 
 	uint8_t seq;        // selected sequence
 	uint8_t list_top;   // first visible list row
@@ -358,9 +364,12 @@ static bool HandleSequenceDuration(char key)
 	return key == '+' || key == '-';
 }
 
+static bool sDigitPending;   // "1" typed in the main menu, waiting for 0 / 1 (items 10, 11)
+
 void MENU_PAGER_Init(void)
 {
 	memset(&sMenuContext, 0, sizeof(sMenuContext));
+	sDigitPending = false;
 	sMenuContext.pin_authenticated = false;
 
 	if (gSettingsPager.admin_pin.enabled) {
@@ -368,6 +377,51 @@ void MENU_PAGER_Init(void)
 	} else {
 		sMenuContext.pin_authenticated = true;
 		sMenuContext.state = MENU_PAGER_MAIN;
+	}
+}
+
+// Open an item of the main menu (0 .. MAIN_ITEM_COUNT-1)
+static void OpenMainItem(uint8_t item)
+{
+	switch (item) {
+	case 0:
+		sMenuContext.state = MENU_PAGER_MODE_SELECT;
+		break;
+	case 1:
+		sMenuContext.state = MENU_PAGER_SEQ_LIST;
+		break;
+	case 2:
+		OpenChannelSelect();
+		break;
+	case 3:
+		sMenuContext.pin_new = false;
+		sMenuContext.pin_index = 0;
+		sMenuContext.state = MENU_PAGER_PIN_CONFIG;
+		break;
+	case 4:
+		sMenuContext.state = MENU_PAGER_ALARM_START;
+		break;
+	case 5:
+		sMenuContext.state = MENU_PAGER_CHANNEL_KEYS;
+		break;
+	case 6:
+		sMenuContext.state = MENU_PAGER_POWER_SAVE;
+		break;
+	case 7:
+		sMenuContext.pin_index = 0;
+		sMenuContext.state = MENU_PAGER_TX_PIN;
+		break;
+	case 8:
+		sMenuContext.state = MENU_PAGER_BACKLIGHT;
+		break;
+	case 9:
+		sMenuContext.state = MENU_PAGER_BATTERY;
+		break;
+	case 10:
+		sMenuContext.state = MENU_PAGER_VOLUME;
+		break;
+	default:
+		break;
 	}
 }
 
@@ -408,27 +462,42 @@ bool MENU_PAGER_HandleKey(char key)
 			break;
 
 		case MENU_PAGER_MAIN:
-			if (key == '1') {
-				sMenuContext.state = MENU_PAGER_MODE_SELECT;
+			if (key >= '0' && key <= '9') {   // item by number; "1" waits for a second digit (10, 11)
+				if (sDigitPending) {
+					sDigitPending = false;
+					if (key == '0' || key == '1') {
+						sMenuContext.main_sel = (uint8_t)(key == '0' ? 9 : 10);
+						OpenMainItem(sMenuContext.main_sel);
+						return true;
+					}
+					// any other digit: item 1 is not wanted, that digit is
+				}
+				if (key == '1') {
+					sDigitPending = true;
+					sMenuContext.main_sel = 0;
+					return true;
+				}
+				if (key >= '2') {
+					sMenuContext.main_sel = (uint8_t)(key - '1');
+					OpenMainItem(sMenuContext.main_sel);
+				}
 				return true;
-			} else if (key == '2') {
-				sMenuContext.state = MENU_PAGER_SEQ_LIST;
+			} else if (key == '+') {                           // UP, wraps around
+				sDigitPending = false;
+				sMenuContext.main_sel = sMenuContext.main_sel > 0
+					? (uint8_t)(sMenuContext.main_sel - 1) : (uint8_t)(MAIN_ITEM_COUNT - 1);
 				return true;
-			} else if (key == '3') {
-				OpenChannelSelect();
+			} else if (key == '-') {                           // DOWN, wraps around
+				sDigitPending = false;
+				sMenuContext.main_sel = sMenuContext.main_sel + 1 < MAIN_ITEM_COUNT
+					? (uint8_t)(sMenuContext.main_sel + 1) : 0;
 				return true;
-			} else if (key == '4') {
-				sMenuContext.pin_new = false;
-				sMenuContext.pin_index = 0;
-				sMenuContext.state = MENU_PAGER_PIN_CONFIG;
-				return true;
-			} else if (key == '5') {
-				sMenuContext.state = MENU_PAGER_ALARM_START;
-				return true;
-			} else if (key == '6') {
-				sMenuContext.state = MENU_PAGER_CHANNEL_KEYS;
+			} else if (key == '\r') {                          // MENU opens the selection
+				sDigitPending = false;
+				OpenMainItem(sMenuContext.main_sel);
 				return true;
 			} else if (key == '\x1B') {  // Escape - exit menu
+				sDigitPending = false;
 				sMenuContext.state = MENU_PAGER_IDLE;
 				sMenuContext.pin_authenticated = false;
 				return true;
@@ -511,6 +580,92 @@ bool MENU_PAGER_HandleKey(char key)
 				} else {
 					gSettingsPager.channel_switch = key == '1' ? 1 : 0;
 				}
+				SETTINGS_PAGER_Save();
+				return true;
+			}
+			break;
+
+		case MENU_PAGER_TX_PIN:
+			if (key == '\x1B') {
+				sMenuContext.pin_index = 0;
+				sMenuContext.state = MENU_PAGER_MAIN;
+				return true;
+			}
+			if (key >= '0' && key <= '9') {
+				sMenuContext.pin_entry[sMenuContext.pin_index++] = (uint8_t)(key - '0');
+				if (sMenuContext.pin_index >= 4) {
+					SETTINGS_SetTxPin(sMenuContext.pin_entry);
+					sMenuContext.pin_index = 0;
+					sMenuContext.state = MENU_PAGER_MAIN;
+				}
+				return true;
+			}
+			if ((key == '-') && sMenuContext.pin_index > 0) {   // DOWN = backspace
+				sMenuContext.pin_index--;
+				return true;
+			}
+			break;
+
+		case MENU_PAGER_POWER_SAVE:
+			if (key == '\x1B') {
+				sMenuContext.state = MENU_PAGER_MAIN;
+				return true;
+			}
+			if (key == '+' || key == '-' || key == '0' || key == '1') {
+				if (key == '+' || key == '-') {
+					gSettingsPager.rx_power_save = gSettingsPager.rx_power_save ? 0 : 1;
+				} else {
+					gSettingsPager.rx_power_save = key == '1' ? 1 : 0;
+				}
+				SETTINGS_PAGER_Save();
+				return true;
+			}
+			break;
+
+		case MENU_PAGER_BACKLIGHT:
+			if (key == '\x1B') {
+				sMenuContext.state = MENU_PAGER_MAIN;
+				return true;
+			}
+			if (key == '+' || key == '-') {
+				const uint8_t current = SETTINGS_PAGER_GetBacklightTime();
+				SETTINGS_PAGER_SetBacklightTime(key == '+'
+					? (uint8_t)((current + 1) % BACKLIGHT_TIME_COUNT)
+					: (uint8_t)((current + BACKLIGHT_TIME_COUNT - 1) % BACKLIGHT_TIME_COUNT));
+				SETTINGS_PAGER_Save();
+				return true;
+			}
+			break;
+
+		case MENU_PAGER_VOLUME:
+			if (key == '\x1B') {
+				sMenuContext.state = MENU_PAGER_MAIN;
+				return true;
+			}
+			if (key == '+' || key == '-') {
+				const uint8_t current = SETTINGS_PAGER_GetVolumeCut();
+				// UP = louder (less cut), DOWN = quieter
+				const uint8_t next = key == '+'
+					? (uint8_t)(current > 0 ? current - 1 : 0)
+					: (uint8_t)(current + 1 < PAGER_VOLUME_LEVELS ? current + 1 : current);
+				SETTINGS_PAGER_SetVolumeCut(next);
+				SETTINGS_PAGER_Save();
+				RADIO_ApplyVolume();
+				AUDIO_PlayTone(440, 400);   // sample of the new level
+				return true;
+			}
+			break;
+
+		case MENU_PAGER_BATTERY:
+			if (key == '\x1B') {
+				sMenuContext.state = MENU_PAGER_MAIN;
+				return true;
+			}
+			if (key == '+' || key == '-' || key == '0' || key == '1') {
+				if (key == '+' || key == '-')
+					SETTINGS_PAGER_SetBatterySymbol(!SETTINGS_PAGER_GetBatterySymbol());
+				else
+					SETTINGS_PAGER_SetBatterySymbol(key == '1');
 				SETTINGS_PAGER_Save();
 				return true;
 			}
@@ -697,22 +852,40 @@ void MENU_PAGER_Draw(void)
 			GFX_Text(0, 3, sMenuContext.pin_error ? "Wrong PIN" : "0-9 to enter");
 			break;
 
-		case MENU_PAGER_MAIN:
-			GFX_Text(0, 0, "PAGER MENU");
-			GFX_Text(0, 1, "1-Mode");
-			GFX_Text(0, 2, "2-Sequences");
-			GFX_Text(0, 3, "3-Channel");
-			GFX_Text(0, 4, gSettingsPager.admin_pin.enabled ? "4-PIN (ON)" : "4-PIN (OFF)");
-			GFX_Text(0, 5, "5-Alarm start");
-			GFX_Text(0, 6, "6-UP/DN channel");
+		case MENU_PAGER_MAIN: {
+			const char *items[MAIN_ITEM_COUNT] = {
+				" 1-Mode", " 2-Sequences", " 3-Channel",
+				gSettingsPager.admin_pin.enabled ? " 4-PIN (ON)" : " 4-PIN (OFF)",
+				" 5-Alarm start", " 6-UP/DN channel", " 7-RX power save", " 8-TX PIN",
+				" 9-Display light", "10-Battery", "11-Pager volume",
+			};
+
+			if (sMenuContext.main_sel < sMenuContext.main_top) {
+				sMenuContext.main_top = sMenuContext.main_sel;
+			} else if (sMenuContext.main_sel >= sMenuContext.main_top + MAIN_ROWS) {
+				sMenuContext.main_top = (uint8_t)(sMenuContext.main_sel - MAIN_ROWS + 1);
+			}
+
+			GFX_Text(0, 0, "SETTINGS");
 			GFX_Text(0, 7, "EXIT=Close");
+			for (uint8_t row = 0; row < MAIN_ROWS; row++) {
+				const uint8_t item = sMenuContext.main_top + row;
+				if (item >= MAIN_ITEM_COUNT) {
+					break;
+				}
+				GFX_Text(0, 1 + row, items[item]);
+				if (item == sMenuContext.main_sel) {
+					GFX_InvertPage(1 + row, 0, LCD_WIDTH - 1);
+				}
+			}
 			break;
+		}
 
 		case MENU_PAGER_MODE_SELECT:
 			GFX_Text(0, 0, "PAGER MODE");
-			GFX_Text(0, 1, "0 Disabled");
-			GFX_Text(0, 2, "1 Standard");
-			GFX_Text(0, 3, "2 Listening");
+			GFX_Text(0, 1, "0 Radio-Mode");
+			GFX_Text(0, 2, "1 Pager-Mode");
+			GFX_Text(0, 3, "2 Pager+Radio");
 			if (gSettingsPager.mode == PAGER_MODE_DISABLED) GFX_Text(112, 1, "*");
 			if (gSettingsPager.mode == PAGER_MODE_STANDARD) GFX_Text(112, 2, "*");
 			if (gSettingsPager.mode == PAGER_MODE_LISTENING) GFX_Text(112, 3, "*");
@@ -740,6 +913,70 @@ void MENU_PAGER_Draw(void)
 			GFX_Text(0, 4, "On: UP/DN switch");
 			GFX_Text(0, 5, "channel at home");
 			GFX_Text(0, 6, "UP/DN=Change");
+			GFX_Text(0, 7, "EXIT=Back");
+			break;
+
+		case MENU_PAGER_TX_PIN: {
+			char progress[5] = "____";
+			for (uint8_t i = 0; i < sMenuContext.pin_index; i++) {
+				progress[i] = '0' + sMenuContext.pin_entry[i];
+			}
+			GFX_Text(0, 0, "TX PIN");
+			GFX_Text(0, 1, "New transmit PIN:");
+			GFX_Text(0, 2, progress);
+			GFX_Text(0, 4, "Default 0000");
+			GFX_Text(0, 6, "DOWN=Back");
+			GFX_Text(0, 7, "EXIT=Cancel");
+			break;
+		}
+
+		case MENU_PAGER_POWER_SAVE:
+			GFX_Text(0, 0, "RX POWER SAVE");
+			GFX_Text(0, 1, "Off");
+			GFX_Text(0, 2, "On (untested)");
+			GFX_Text(112, gSettingsPager.rx_power_save ? 2 : 1, "*");
+			GFX_Text(0, 3, "UP/DN=Change");
+			GFX_Text(0, 4, "Pager-Mode only");
+			GFX_Text(0, 5, "Display dark only:");
+			GFX_Text(0, 6, "radio naps, wakes");
+			GFX_Text(0, 7, "EXIT=Back");
+			break;
+
+		case MENU_PAGER_BACKLIGHT: {
+			static const char *const labels[BACKLIGHT_TIME_COUNT] = {
+				"5 s", "10 s", "20 s", "30 s", "60 s", "Always on",
+			};
+			const uint8_t current = SETTINGS_PAGER_GetBacklightTime();
+			GFX_Text(0, 0, "DISPLAY LIGHT");
+			GFX_Text(0, 2, labels[current]);
+			GFX_Text(0, 4, "UP/DN=Change");
+			GFX_Text(0, 5, "after last key");
+			GFX_Text(0, 7, "EXIT=Back");
+			break;
+		}
+
+		case MENU_PAGER_VOLUME: {
+			GFX_Text(0, 0, "PAGER VOLUME");
+			// bar: level 0 = full
+			const uint8_t steps = (uint8_t)(PAGER_VOLUME_LEVELS - SETTINGS_PAGER_GetVolumeCut());
+			char bar[PAGER_VOLUME_LEVELS + 1];
+			for (uint8_t i = 0; i < PAGER_VOLUME_LEVELS; i++)
+				bar[i] = i < steps ? '#' : '.';
+			bar[PAGER_VOLUME_LEVELS] = '\0';
+			GFX_Text(0, 2, bar);
+			GFX_Text(0, 4, "UP/DN=Change");
+			GFX_Text(0, 5, "Pager channel and");
+			GFX_Text(0, 6, "alarm tones only");
+			GFX_Text(0, 7, "EXIT=Back");
+			break;
+		}
+
+		case MENU_PAGER_BATTERY:
+			GFX_Text(0, 0, "BATTERY DISPLAY");
+			GFX_Text(0, 1, "Volt");
+			GFX_Text(0, 2, "Symbol");
+			GFX_Text(112, SETTINGS_PAGER_GetBatterySymbol() ? 2 : 1, "*");
+			GFX_Text(0, 4, "UP/DN=Change");
 			GFX_Text(0, 7, "EXIT=Back");
 			break;
 

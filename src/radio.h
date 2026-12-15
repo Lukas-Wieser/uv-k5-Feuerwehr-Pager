@@ -4,6 +4,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "channel.h"
+
 // All frequencies are in 10 Hz units (14550000 = 145.500 MHz).
 
 #define RADIO_STEP_COUNT         9
@@ -20,9 +22,37 @@ void RADIO_Poll(void);      // call every 10 ms: updates RSSI squelch and servic
 void RADIO_SetMonitor(bool on);   // force audio open regardless of squelch
 bool RADIO_IsAudioOpen(void);
 bool RADIO_IsSquelchOpen(void);   // RSSI squelch state; always true when the squelch level is 0
+// FM broadcast radio (fm.c): the pager channel stays silent while it plays; the amplifier
+// belongs to the radio as long as RADIO_SetFmAmp(true)
+void RADIO_ApplyVolume(void);   // pager volume setting -> receive and alarm tone level
+void RADIO_SetFm(bool active);
+void RADIO_SetFmAmp(bool on);
+bool RADIO_IsFm(void);
 void RADIO_RestoreAudio(void);   // re-apply AF path and amplifier after a tone ended
 bool RADIO_IsMonitoring(void);
 
-int16_t RADIO_GetRSSI_dBm(void);
+// Transmit with the settings of the CHIRP memory (offset, CTCSS, power; only 136-174 and
+// 400-470 MHz, at most 60 s at a time). The caller
+// decides when it is allowed (TX mode and PIN, see app.c).
+typedef enum {
+    RADIO_TX_OK,
+    RADIO_TX_BLOCKED,          // alarm sound, time limit hit, ...
+    RADIO_TX_BAD_FREQUENCY,    // the tuned channel is outside the TX bands
+    RADIO_TX_NO_CALIBRATION,   // no power calibration in the EEPROM
+    RADIO_TX_UNSUPPORTED,      // DCS tone, reversed frequencies or not FM
+} RadioTxResult_t;
+
+bool RADIO_IsTxFrequency(uint32_t f);
+RadioTxResult_t RADIO_TxStart(const RadioChannel_t *channel);   // settings of the tuned channel
+void RADIO_TxStop(void);          // also at the release of PTT after a time limit
+bool RADIO_IsTransmitting(void);
+
+int16_t RADIO_GetRSSI_dBm(void);   // last value while the receiver sleeps
+
+// Receiver power saving (setting "RX power save"): the application allows it while nobody
+// uses the radio (display dark, no menu). RADIO_IsSleeping() is true between listening
+// windows; do not touch the BK4819 or start a tone then.
+void RADIO_SetPowerSaveAllowed(bool allowed);
+bool RADIO_IsSleeping(void);
 
 #endif
