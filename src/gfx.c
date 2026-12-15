@@ -133,12 +133,3 @@ void GFX_Battery(uint8_t x, uint8_t page, uint8_t fill)
     }
     gFrameBuffer[page][x + 12] = 0x1C;   // terminal
 }
-
-void GFX_ChargeMark(uint8_t x, uint8_t page)
-{
-    static const uint8_t bolt[5] = { 0x30, 0x1C, 0x7F, 0x38, 0x0C };
-    if (page >= LCD_PAGES || x + 5 > LCD_WIDTH)
-        return;
-    for (uint8_t c = 0; c < 5; c++)
-        gFrameBuffer[page][x + c] = bolt[c];
-}

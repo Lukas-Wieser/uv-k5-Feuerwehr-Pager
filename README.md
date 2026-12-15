@@ -266,7 +266,7 @@ uint32_t elapsed = SysTick_GetTicks() - start;
    - **7 - RX power save:** *experimental, untested on hardware*, default off. With the display dark in Standard mode the BK4819 sleeps 200 ms and listens 80 ms; a carrier above -97 dBm keeps it awake until it has been gone for 2 s. A transmission that starts during a sleep phase loses at most its first ~250 ms, so the usual second ID is still received, but a sequence that is sent only once and starts right with the tones can be missed. Test with your own alarm before relying on it
    - **8 - TX PIN:** enter a new four-digit transmit PIN (default `0000`); DOWN deletes the last digit
    - **9 - Display light:** how long the display light stays on after the last key press: 5, 10 (default), 20, 30, 60 s or always on (always on prevents the RX power save)
-   - **10 - Battery** (keys `1` `0`): status line shows the battery as volts (default) or as a symbol with a bolt while charging. The symbol covers 6.4 V (empty) to 8.2 V (full). Charging is detected from the charging current of the ADC, with the threshold of the stock firmware (untested)
+   - **10 - Battery** (keys `1` `0`): status line shows the battery as volts (default) or as a symbol. The symbol covers 6.4 V (empty) to 8.2 V (full). There is no charging indication, the radio gives no readable charge state
    - **11 - Pager volume** (keys `1` `1`; typing `1` waits for the next key): lowers the pager channel and the alarm tones (0 to -24 dB in 8 steps, default 5 of 8 bars = -9 dB, a tone confirms each step) so the volume knob can stay higher for the FM radio, which is quieter at the same knob position. UP = louder, DOWN = quieter
    - **EXIT:** Return to the home screen
 

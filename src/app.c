@@ -605,8 +605,6 @@ void APP_DrawBattery(unsigned char right_x)
         const uint8_t fill = v <= 640 ? 0 : (v >= 820 ? 10 : (uint8_t)((v - 640) / 18));
         const uint8_t bx = (uint8_t)(right_x - 13);
         GFX_Battery(bx, 0, fill);
-        if (BATTERY_IsCharging())
-            GFX_ChargeMark((uint8_t)(bx - 7), 0);
     } else {
         FormatVolts(BATTERY_Get10mV(), buf);
         GFX_TextRight(right_x, 0, buf);
@@ -647,8 +645,6 @@ static void DrawStatusLine(void)
         const uint8_t fill = v <= 640 ? 0 : (v >= 820 ? 10 : (uint8_t)((v - 640) / 18));
         const uint8_t bx = (uint8_t)(LCD_WIDTH - GFX_TextWidth(buf) - 27);   // 13 px symbol, two blanks (14 px)
         GFX_Battery(bx, 0, fill);
-        if (BATTERY_IsCharging())
-            GFX_ChargeMark((uint8_t)(bx - 7), 0);
     }
     GFX_HLine(0, LCD_WIDTH - 1, 9);
 }
@@ -968,13 +964,8 @@ void APP_Tick10ms(void)
         batteryTicks = 0;
         static uint16_t lastVolts;
         BATTERY_Sample();
-        static bool lastCharging;
-        static uint16_t lastCurrent;
-        if (BATTERY_Get10mV() != lastVolts || BATTERY_IsCharging() != lastCharging
-            || (sPagerMenuActive && BATTERY_GetCurrentRaw() != lastCurrent)) {
-            lastCurrent = BATTERY_GetCurrentRaw();
+        if (BATTERY_Get10mV() != lastVolts) {
             lastVolts = BATTERY_Get10mV();
-            lastCharging = BATTERY_IsCharging();
             sDirty = true;
         }
     }
