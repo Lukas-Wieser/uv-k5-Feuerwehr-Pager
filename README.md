@@ -1,6 +1,4 @@
-# Feuerwehr ZVEI Pager Firmware - Developer README
-
-**Status:** ✅ **Core firmware compiles and links successfully**
+# Feuerwehr ZVEI Pager Firmware
 
 This is a Feuerwehr (German fire department) alarm pager firmware for the Quansheng UV-K5 radio, based on the minimal UV-K5 firmware. The system detects ZVEI 5-tone sequences and triggers an alarm with configurable parameters.
 
@@ -41,7 +39,9 @@ uv-k5-Feuerwehr-Pager/
 │   ├── fm.c/.h             # FM broadcast radio (BK1080)
 │   ├── radio.c/.h          # Receiver, squelch, transmit
 │   ├── settings_pager.c/.h # Pager-specific EEPROM settings
-│   ├── menu_pager.c/.h     # Admin menu system (PIN-protected)
+│   ├── menu_pager.c/.h     # Settings menu with admin submenu (PIN-protected)
+│   ├── channel.c/.h        # Channel memories (CHIRP layout)
+│   ├── channel_edit.c/.h   # On-device channel editor
 │   ├── version.h           # Version identifiers
 │   └── ...                 # Other app logic, fonts, graphics, etc.
 │
@@ -68,10 +68,10 @@ uv-k5-Feuerwehr-Pager/
 
 - **MCU:** DP32G030 (ARM Cortex-M0 @ 24 MHz)
 - **Radio IC:** BK4819 (RF transceiver, 18-630 MHz / 840-1300 MHz), BK1080 (FM broadcast)
-- **Memory:** ~32-64 KB Flash, ~8 KB RAM
+- **Memory:** 60 KB Flash for the application, 16 KB RAM
 - **Display:** ST7565 128x64 LCD
 - **Audio:** BK4819 integrated audio DAC
-- **Firmware Size:** ~33 KB flash, ~2.4 KB RAM
+- **Firmware Size:** ~37.6 KB flash, ~2.5 KB RAM
 - **Compiler:** arm-none-eabi-gcc with `-Oz` (size optimization)
 
 ---
@@ -232,9 +232,9 @@ Admin menu:
 
 ```
 Address     Size    Purpose
-0x0000      0x1D00  CHIRP channel memories and radio configuration
+0x0000      0x1D00  CHIRP channel memories and radio configuration (0x1BD0-0x1BFF: persistent alarm list)
 0x1D00      16B     Pager radio settings
-0x1D10      0xF0    Pager settings, layout v2 (mode, PIN, 16 sequences); v1 is migrated automatically
+0x1D10      0xF0    Pager settings, layout v2 (mode, PIN, 16 sequences, display flags); v1 is migrated automatically
 0x1E00      512B    Factory calibration (read-only)
 ```
 
@@ -257,7 +257,7 @@ Address     Size    Purpose
 - `-Oz` (size) preferred over `-O2` (speed) due to embedded constraints
 - No LTO (link-time optimization) due to complexity
 - Aggressive dead-code elimination via `--gc-sections`
-- Size limit: Keep binary under 20 KB if possible
+- Size limit: 60 KB (linker script); currently ~38 KB
 
 ---
 
@@ -266,7 +266,7 @@ Address     Size    Purpose
 Before deploying to hardware:
 
 - [ ] Code compiles with zero warnings (`python3 build.py`)
-- [ ] Firmware size is reasonable (~15 KB)
+- [ ] Firmware size is reasonable (under 60 KB)
 - [ ] All functions have proper error handling
 - [ ] No memory leaks (static allocation only)
 - [ ] 10ms tick timing is maintained
@@ -338,9 +338,3 @@ For issues or questions:
 2. Review existing code comments for context
 3. Test on actual hardware with known ZVEI sequences
 
----
-
-**Last Updated:** 2026-12-12
-**Firmware Version:** 1.0.0 (alpha)
-**Binary Size:** 16,444 bytes
-**Status:** ✅ **Compiles & Links Successfully - Ready for Hardware Testing**
