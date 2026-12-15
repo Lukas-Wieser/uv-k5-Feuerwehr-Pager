@@ -12,7 +12,7 @@ Es können bis zu **16 Folgen** gespeichert werden. Jede Folge hat:
 
 ## Einstellen am Gerät
 
-1. **MENU** lang drücken. Das Menü öffnet ohne PIN (Alarm Delay, Display light, Battery, Pager volume). Alles Weitere steht unter **5 – Admin settings**, das die Admin-PIN abfragt (Standard `1234`, falls aktiviert). Die folgenden Nummern beziehen sich auf das Admin-Menü, außer bei Alarm Delay.
+1. **MENU** lang drücken. Das Menü öffnet ohne PIN (Alarm Delay, Display time, Battery, Pager volume). Alles Weitere steht unter **5 – Admin settings**, das die Admin-PIN abfragt (Standard `1234`, falls aktiviert). Die folgenden Nummern beziehen sich auf das Admin-Menü, außer bei Alarm Delay.
 2. Im Admin-Menü **2 – Sequences** wählen. Mit **UP/DOWN** eine Zeile wählen, **MENU** öffnet den Editor.
    Die Liste zeigt `NN*CODE NAME`, `*` bedeutet aktiv.
 3. Im Editor mit **UP/DOWN** das Feld wählen, mit **MENU** bearbeiten:

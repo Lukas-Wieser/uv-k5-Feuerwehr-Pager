@@ -846,7 +846,7 @@ void MENU_PAGER_Draw(void)
 
 		case MENU_PAGER_MAIN: {
 			static const char *const mainItems[] = {
-				" 1-Alarm Delay", " 2-Display light", " 3-Battery", " 4-Pager volume",
+				" 1-Alarm Delay", " 2-Display time", " 3-Battery", " 4-Pager volume",
 				" 5-Admin settings",
 			};
 			const char *adminItems[] = {
@@ -944,7 +944,7 @@ void MENU_PAGER_Draw(void)
 				"5 s", "10 s", "20 s", "30 s", "60 s", "Always on",
 			};
 			const uint8_t current = SETTINGS_PAGER_GetBacklightTime();
-			GFX_Text(0, 0, "DISPLAY LIGHT");
+			GFX_Text(0, 0, "DISPLAY TIME");
 			GFX_Text(0, 2, labels[current]);
 			GFX_Text(0, 4, "UP/DN=Change");
 			GFX_Text(0, 5, "after last key");

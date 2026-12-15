@@ -222,7 +222,7 @@ The menu opens without a PIN: UP/DOWN select (wraps around), MENU opens, or type
 | # | Item | Notes |
 |---|---|---|
 | 1 | Alarm Delay | *Squelch closed* (default) or *After 7s quiet* |
-| 2 | Display light | 5 / 10 (default) / 20 / 30 / 60 s or always on |
+| 2 | Display time | 5 / 10 (default) / 20 / 30 / 60 s or always on |
 | 3 | Battery | Volts or symbol (no charging indication, the radio has no readable charge state) |
 | 4 | Pager volume | Lowers pager channel and alarm tones by 0 to -24 dB (default 5 of 8 bars), so the knob can stay higher for the FM radio |
 | 5 | Admin settings | Asks for the admin PIN (default `1234`, if enabled), then opens the admin menu |
