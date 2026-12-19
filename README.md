@@ -102,7 +102,7 @@ Details and the exact editor keys: [ZVEI_5TON_EINSTELLUNG.md](ZVEI_5TON_EINSTELL
 - Top row: modulation (`NFM`, `WFM`, `AM`) and squelch level at the left, battery and channel number at the right.
 - **Number keys** type a channel number (1-200); it is applied after the third digit or a short pause, EXIT cancels. **UP/DOWN** change the channel (hold = fast). Both only if "Lock channel" is off. The side keys change the squelch (`SQ0` = open).
 - **MENU** short: alarm list. **MENU** long: settings menu (PIN, default `1234`, change it before real use).
-- **F** short: FM radio. **F** long: key lock (`LOCK`). EXIT and PTT still silence an alarm while locked.
+- **F** short: FM radio. **F** long: key lock (padlock symbol on the status line). EXIT and PTT still silence an alarm while locked.
 
 ### Alarm
 - The alarm screen lists the detected sequences with their names; the screen blinks while the sound plays. The sound depends on the sequence (440/880 Hz beeps, Woop, Wail, None) and lasts 5-60 s.
@@ -114,7 +114,7 @@ Details and the exact editor keys: [ZVEI_5TON_EINSTELLUNG.md](ZVEI_5TON_EINSTELL
 Opens with a short **F** (BK1080, 87.5-108 MHz) and closes with **F**. Number keys type a frequency (`899`, `1017`), UP/DOWN step 100 kHz, **\*** seeks in the direction of the last UP/DOWN key. **MENU** long stores or deletes a station (20, EEPROM 0x0E40 like the stock firmware), **MENU** short opens the station list. The pager keeps listening: an alarm ends the FM radio. No transmitting while it plays.
 
 ### Transmit mode
-Off after every start. Hold **\*** and press **PTT**, then enter the transmit PIN (default `0000`) to switch it on (`TX-ON`); the same gesture switches it off. PTT then transmits with the settings of the CHIRP channel (offset, CTCSS, power), only on 136-174 and 400-470 MHz, at most 60 s. DCS, reversed and AM channels are refused. Switching it on changes Pager-Mode to Pager+Radio (not stored).
+Off after every start. Hold **\*** and press **PTT**, then enter the transmit PIN (default `0000`) to switch it on (`TX-ON` next to the frequency, `TX` right-aligned beside the CH1 name with dual watch); the same gesture switches it off. PTT then transmits with the settings of the CHIRP channel (offset, CTCSS, power), only on 136-174 and 400-470 MHz, at most 60 s. DCS, reversed and AM channels are refused. Switching it on changes Pager-Mode to Pager+Radio (not stored).
 
 **Untested on hardware:** transmit mode, FM radio, RX power save, dual watch. Use transmitting only where you are allowed to.
 

@@ -706,6 +706,14 @@ void APP_DrawBattery(unsigned char right_x)
     }
 }
 
+// Padlock for the key lock, 7 x 7 px on the status line (one byte per column, bit 0 = top)
+static void DrawLockIcon(uint8_t x)
+{
+    static const uint8_t icon[7] = { 0x78, 0x7E, 0x79, 0x49, 0x79, 0x7E, 0x78 };
+    for (uint8_t i = 0; i < 7; i++)
+        gFrameBuffer[0][x + i] = icon[i];
+}
+
 static void DrawStatusLine(void)
 {
     char buf[24];
@@ -721,6 +729,7 @@ static void DrawStatusLine(void)
     mode[mode_length] = (char)('0' + gSettings.squelch);
     mode[mode_length + 1] = '\0';
     GFX_Text(0, 0, mode);
+    const uint8_t mode_end = GFX_TextWidth(mode);
 
     // right side: battery (volts or symbol) and the channel number. The number sits at the
     // right edge in a field of three digits, so the battery does not move when the number
@@ -739,18 +748,24 @@ static void DrawStatusLine(void)
     GFX_TextRight(LCD_WIDTH, 0, channel);
 
     const uint8_t field = 3 * (GFX_CHAR_W + 1);   // width of three digits
+    uint8_t battery_left = LCD_WIDTH;
     if (SETTINGS_PAGER_GetBatterySymbol() && !sLowBattery) {
         // 6.4 V (empty) .. 8.2 V (full) on the 2S pack, in 10 steps, two blanks before the number
         const uint16_t v = BATTERY_Get10mV();
         const uint8_t fill = v <= 640 ? 0 : (v >= 820 ? 10 : (uint8_t)((v - 640) / 18));
-        GFX_Battery((uint8_t)(LCD_WIDTH - field - 2 * (GFX_CHAR_W + 1) - 13), 0, fill);
+        battery_left = (uint8_t)(LCD_WIDTH - field - 2 * (GFX_CHAR_W + 1) - 13);
+        GFX_Battery(battery_left, 0, fill);
     } else {
         if (sLowBattery)
             strcpy(buf, "LOW BAT");
         else
             FormatVolts(BATTERY_Get10mV(), buf);
         GFX_TextRight((uint8_t)(LCD_WIDTH - field - (GFX_CHAR_W + 1)), 0, buf);   // one blank
+        battery_left = (uint8_t)(LCD_WIDTH - field - (GFX_CHAR_W + 1) - GFX_TextWidth(buf));
     }
+    // key lock: padlock just left of the battery, if the mode text leaves room
+    if (sLocked && battery_left >= mode_end + 3 + 7 + 2)
+        DrawLockIcon((uint8_t)(battery_left - 3 - 7));
     GFX_HLine(0, LCD_WIDTH - 1, 9);
 }
 
@@ -805,8 +820,8 @@ static bool DrawDualRow(bool primary, uint8_t number, bool held)
     if (primary) {
         GFX_TextMid(0, DUAL_ROW1_Y, label);
         GFX_TextMid(x, DUAL_ROW1_Y, line);
-        const uint8_t tag_x = (uint8_t)(x + width + GFX_CHAR_W);
-        if (sTxMode && tag_x + 2 * (GFX_CHAR_W + 1) <= LCD_WIDTH) {
+        const uint8_t tag_x = (uint8_t)(LCD_WIDTH - 2 * (GFX_CHAR_W + 1) + 1);   // right aligned
+        if (sTxMode && x + width + 3 <= tag_x) {
             GFX_TextMid(tag_x, DUAL_ROW1_Y, "TX");
             tx_shown = true;
         }
@@ -824,7 +839,7 @@ static bool DrawDualRow(bool primary, uint8_t number, bool held)
 static void DrawChannelHome(void)
 {
     RadioChannel_t channel;
-    bool dual_tx_shown = false;
+    bool dual_tx_shown = false;   // transmit mode shown beside the channel
     if (RADIO_IsDualWatchActive()) {
         const bool held = RADIO_IsAudioOpen() || RADIO_IsMonitoring();
         dual_tx_shown = DrawDualRow(true, gSettings.channel_number, held && !RADIO_IsDualWatchSecond());
@@ -854,8 +869,18 @@ static void DrawChannelHome(void)
 
         FormatFrequency(channel.frequency, frequency);
         const uint8_t frequency_width = GFX_TextWidth(frequency);
-        GFX_Text(frequency_width < LCD_WIDTH ? (LCD_WIDTH - frequency_width) / 2 : 0,
-                 4, frequency);
+        const uint8_t frequency_x = frequency_width < LCD_WIDTH ? (LCD_WIDTH - frequency_width) / 2 : 0;
+        GFX_Text(frequency_x, 4, frequency);
+        if (sTxMode) {
+            // right of the frequency: "TX-ON", or "TX" when that is too wide
+            const uint8_t room = (uint8_t)(LCD_WIDTH - frequency_x - frequency_width);
+            const char *tag = room >= 5 * (GFX_CHAR_W + 1) + 3 ? "TX-ON"
+                : (room >= 2 * (GFX_CHAR_W + 1) + 2 ? "TX" : NULL);
+            if (tag) {
+                GFX_TextRight(LCD_WIDTH, 4, tag);
+                dual_tx_shown = true;
+            }
+        }
     }
 
     if (RADIO_IsTransmitting())
@@ -865,14 +890,9 @@ static void DrawChannelHome(void)
     else if (RADIO_IsAudioOpen())
         GFX_TextRight(LCD_WIDTH, 5, RADIO_IsDualWatchSecond() ? "RX DW" : "RX");
 
-    char flags[12];
-    flags[0] = '\0';
-    if (sLocked)
-        strcpy(flags, "LOCK");
+    // the key lock is a padlock on the status line; "TX-ON" only lands here without room beside the channel
     if (sTxMode && !dual_tx_shown)
-        strcat(flags, sLocked ? " TX-ON" : "TX-ON");
-    if (flags[0])
-        GFX_Text((uint8_t)((LCD_WIDTH - GFX_TextWidth(flags)) / 2), 5, flags);
+        GFX_Text((uint8_t)((LCD_WIDTH - GFX_TextWidth("TX-ON")) / 2), 5, "TX-ON");
 
     if (sNoticeTicks) {
         const uint8_t width = GFX_TextWidth(sNotice);
