@@ -783,8 +783,11 @@ static void FormatFrequency(uint32_t frequency, char *out)
     strcat(out, " MHz");
 }
 
-#define DUAL_ROW1_Y 13   // pixel rows of the two lines, spaced evenly between the status line and the flags
-#define DUAL_ROW2_Y 29
+// Pixel rows of the two dual watch lines: the CH1 name is double height (14 px), its label and
+// "TX" use the small font like CH2, centered beside it
+#define DUAL_ROW1_Y       12
+#define DUAL_ROW1_SMALL_Y 15
+#define DUAL_ROW2_Y       31
 
 // Dual watch: both channels as two lines, "CH1: NAME" (the frequency when there is no
 // name); the one the receiver holds while audio is open is inverted
@@ -849,15 +852,15 @@ static bool DrawDualRow(bool primary, uint8_t number, bool held)
     // The selected channel is a little larger (12 px) than the dual watch channel (8 px)
     bool tx_shown = false;
     if (primary) {
-        GFX_TextMid(0, DUAL_ROW1_Y, label);
-        GFX_TextMid(x, DUAL_ROW1_Y, line);
+        GFX_TextPx(0, DUAL_ROW1_SMALL_Y, label);
+        GFX_TextTallPx(x, DUAL_ROW1_Y, line);
         const uint8_t tag_x = (uint8_t)(LCD_WIDTH - 2 * (GFX_CHAR_W + 1) + 1);   // right aligned
         if (sTxMode && x + width + 3 <= tag_x) {
-            GFX_TextMid(tag_x, DUAL_ROW1_Y, "TX");
+            GFX_TextPx(tag_x, DUAL_ROW1_SMALL_Y, "TX");
             tx_shown = true;
         }
         if (held)
-            GFX_InvertRows(DUAL_ROW1_Y - 1, DUAL_ROW1_Y + 12, 0, LCD_WIDTH - 1);
+            GFX_InvertRows(DUAL_ROW1_Y - 1, DUAL_ROW1_Y + 14, 0, LCD_WIDTH - 1);
     } else {
         GFX_TextPx(0, DUAL_ROW2_Y, label);
         GFX_TextPx(x, DUAL_ROW2_Y, line);
