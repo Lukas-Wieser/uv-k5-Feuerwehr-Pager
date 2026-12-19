@@ -442,10 +442,17 @@ static void HandleKey(KeyEvent_t ev)
         return;
     }
     if (sLocked) {
-        // The one thing the lock lets through: EXIT and PTT silence a running alarm
-        if ((k == KEY_EXIT || k == KEY_PTT) && ev.type == KEV_PRESS
-            && gSettingsPager.mode != PAGER_MODE_DISABLED && ALARM_Silence())
-            sDirty = true;
+        // What the lock lets through: PTT silences a running alarm, EXIT acknowledges
+        // the alarm window (silence first, then close), as with unlocked keys
+        if (ev.type == KEV_PRESS && gSettingsPager.mode != PAGER_MODE_DISABLED) {
+            if (k == KEY_EXIT && ALARM_IsScreenVisible()) {
+                ALARM_Acknowledge();
+                sAlarmScroll = 0;
+                sDirty = true;
+            } else if (k == KEY_PTT && ALARM_Silence()) {
+                sDirty = true;
+            }
+        }
         return;
     }
 
