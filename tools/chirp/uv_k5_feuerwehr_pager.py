@@ -222,9 +222,7 @@ class UVK5FeuerwehrPagerRadio(uvk5.UVK5Radio):
             # the setting is "restrict channel change"; the firmware byte means "allowed"
             self._pager_write(_OFFSET_CHANNEL_SWITCH, 0 if bool(value) else 1)
         elif name == "pager.rx_power_save" and version == 3:
-            old = self._pager_read(_OFFSET_RX_POWER_SAVE)
-            old = 0 if old > 0x07 else old   # bits 1-2: ZVEI channel, set on the radio
-            self._pager_write(_OFFSET_RX_POWER_SAVE, (old & 0x06) | (1 if bool(value) else 0))
+            self._pager_write(_OFFSET_RX_POWER_SAVE, 1 if bool(value) else 0)
         elif name == "pager.backlight_time" and version == 3:
             flags = self._pager_read(_OFFSET_DISPLAY_FLAGS)
             flags = 0 if flags == 0xFF else flags
@@ -340,7 +338,7 @@ class UVK5FeuerwehrPagerRadio(uvk5.UVK5Radio):
             group.append(chirp_settings.RadioSetting(
                 "pager.rx_power_save", "Empfaenger-Sparmodus (experimentell)",
                 chirp_settings.RadioSettingValueBoolean(
-                    (data[_OFFSET_RX_POWER_SAVE] & 0x01) == 1 and data[_OFFSET_RX_POWER_SAVE] <= 0x07)))
+                    data[_OFFSET_RX_POWER_SAVE] == 1)))
             flags = data[_OFFSET_DISPLAY_FLAGS]
             if flags == 0xFF:   # erased: defaults
                 flags = 0

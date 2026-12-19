@@ -124,6 +124,10 @@ bool ALARM_GetHistory(uint8_t position, AlarmEntry_t *entry);
 // Open the alarm screen to look at the history. False if the history is empty.
 bool ALARM_ShowHistory(void);
 
+// Delete the history of dismissed alarms (also in the EEPROM record). Alarms not yet
+// dismissed stay. The alarm screen closes when nothing is left on it.
+void ALARM_ClearHistory(void);
+
 // Stop everything and clear the alarm screen
 void ALARM_Stop(void);
 

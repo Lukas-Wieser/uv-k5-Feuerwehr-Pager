@@ -420,6 +420,15 @@ bool ALARM_ShowHistory(void)
 	return true;
 }
 
+void ALARM_ClearHistory(void)
+{
+	sHistoryCount = 0;
+	if (sEventCount == 0) {
+		sScreenVisible = false;
+	}
+	PersistSave();
+}
+
 uint8_t ALARM_GetHistoryCount(void)
 {
 	return sHistoryCount;

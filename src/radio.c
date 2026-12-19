@@ -91,14 +91,15 @@ static uint16_t sDwHold;
 static uint32_t sDwFrequency;
 static uint8_t  sDwModulation;
 static uint8_t  sDwBandwidth;
+static bool     sDwZvei;          // ZVEI counts on the dual watch channel
+static bool     sPrimaryZvei = true;   // ... on the selected channel
 static void DwTune(bool second);
 
 // Dual watch with a restricted ZVEI channel: a channel is only visited while it matters.
 // ZVEI tones count on it, or the audio is heard in the mode (squelch), or post-alarm RX.
 static bool ZveiOn(bool second)
 {
-    const uint8_t z = SETTINGS_PAGER_GetZveiChannel();
-    return !sDwValid ? !second : (z == 0 || (z == 1 && !second) || (z == 2 && second));
+    return second ? sDwZvei : sPrimaryZvei;
 }
 
 static bool DwWanted(bool second)
@@ -311,6 +312,9 @@ static void DwLoad(void)
     RadioChannel_t channel;
     const uint8_t number = SETTINGS_GetDualWatch();
 
+    sPrimaryZvei = !(gSettings.channel_number > 0
+        && CHANNEL_Read((uint8_t)(gSettings.channel_number - 1), &channel) && !channel.zvei);
+
     sDwValid = number != 0 && number != gSettings.channel_number
         && CHANNEL_Read((uint8_t)(number - 1), &channel)
         && (channel.frequency != gSettings.frequency
@@ -320,6 +324,7 @@ static void DwLoad(void)
         sDwFrequency  = channel.frequency;
         sDwModulation = channel.modulation;
         sDwBandwidth  = channel.bandwidth;
+        sDwZvei       = channel.zvei;
     }
     sDwOnSecond = false;
     sDwTicks = 0;
@@ -379,6 +384,11 @@ static void DwPoll(void)
 
     if (sDwHold == 0 && sDwTicks >= DW_DWELL_TICKS)
         DwTune(!sDwOnSecond);
+}
+
+bool RADIO_IsDualWatchActive(void)
+{
+    return sDwValid;
 }
 
 bool RADIO_IsDualWatchSecond(void)
