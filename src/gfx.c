@@ -108,9 +108,11 @@ uint8_t GFX_TextLargePx(uint8_t x, uint8_t y, const char *s)
                 for (uint8_t row = 0; row < 8; row++) {
                     if (!(glyph[column] & (1u << row)))
                         continue;
-                    // rows 0..7 -> 0-1, 2-4, 5-6, 7-9, 10-11, 12-14, 15-16, 17-19: 2.5 times as tall
-                    const uint8_t top = (uint8_t)(y + (5 * row) / 2);
-                    for (uint8_t dy = 0; dy < 2 + (row & 1); dy++) {
+                    // rows 0..7 -> 0-1, 2-4, 5-6, 7-9, 10-11, 12-13, 14-15, 16-17: about 2.3 times as tall
+                    static const uint8_t top_of[8]    = { 0, 2, 5, 7, 10, 12, 14, 16 };
+                    static const uint8_t height_of[8] = { 2, 3, 2, 3, 2, 2, 2, 2 };
+                    const uint8_t top = (uint8_t)(y + top_of[row]);
+                    for (uint8_t dy = 0; dy < height_of[row]; dy++) {
                         const uint8_t pixel_y = (uint8_t)(top + dy);
                         gFrameBuffer[pixel_y / 8][x + column] |= 1u << (pixel_y % 8);
                     }

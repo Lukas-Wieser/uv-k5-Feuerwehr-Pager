@@ -13,7 +13,7 @@ uint8_t GFX_TextWidth(const char *s);
 void    GFX_TextRight(uint8_t right_x, uint8_t page, const char *s);
 uint8_t GFX_BigText(uint8_t x, uint8_t page, const char *s);
 uint8_t GFX_TextTall(uint8_t x, uint8_t page, const char *s);    // 2 pages tall, small width
-uint8_t GFX_TextLargePx(uint8_t x, uint8_t y, const char *s);  // small font stretched 2.5x vertically (up to 18 px), at a pixel row
+uint8_t GFX_TextLargePx(uint8_t x, uint8_t y, const char *s);  // small font stretched about 2.3x vertically (16 px), at a pixel row
 uint8_t GFX_TextPx(uint8_t x, uint8_t y, const char *s);      // small font at a pixel row
 void    GFX_InvertRows(uint8_t y0, uint8_t y1, uint8_t x0, uint8_t x1);   // y0..y1 inclusive
 uint8_t GFX_BigDigits(uint8_t x, uint8_t page, const char *s);   // digits, '-', '.'
