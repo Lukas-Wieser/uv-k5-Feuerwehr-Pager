@@ -55,7 +55,7 @@ typedef struct {
 	PagerSequence_t sequence[PAGER_SEQUENCE_COUNT];
 	uint8_t         alarm_start;          // AlarmStart_t, appended last so the CHIRP layout stays valid
 	uint8_t         channel_switch;       // 1 = channel changes allowed (UP/DOWN, number keys); 0 = channel restricted
-	uint8_t         rx_power_save;        // 1 = receiver sleeps between listening windows (radio.c)
+	uint8_t         rx_power_save;        // bit 0: receiver sleeps between listening windows (radio.c); bits 1-2: ZVEI channel (0 both, 1 selected, 2 dual watch channel)
 	uint8_t         display_flags;        // bits 0-2: display time (index + 1, 0 = default 10 s), bit 3: mode switching off, bit 4: battery as symbol, bits 5-7: volume cut; 0xFF (erased) = defaults
 } SettingsPager_t;
 
@@ -76,6 +76,13 @@ uint16_t SETTINGS_PAGER_BacklightSeconds(uint8_t index);
 #define PAGER_VOLUME_DEFAULT_CUT 3   // 5 of 8 bars, -9 dB
 uint8_t SETTINGS_PAGER_GetVolumeCut(void);
 void    SETTINGS_PAGER_SetVolumeCut(uint8_t level);
+
+// On which channels ZVEI tones are decoded when dual watch runs: 0 both, 1 the selected
+// channel only, 2 the dual watch channel only
+uint8_t SETTINGS_PAGER_GetZveiChannel(void);
+void    SETTINGS_PAGER_SetZveiChannel(uint8_t value);
+bool    SETTINGS_PAGER_GetPowerSave(void);
+void    SETTINGS_PAGER_SetPowerSave(bool on);
 
 // Battery in the status line: false = volts ("7.84V"), true = symbol
 bool SETTINGS_PAGER_GetBatterySymbol(void);

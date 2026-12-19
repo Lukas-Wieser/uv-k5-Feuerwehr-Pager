@@ -28,6 +28,7 @@
 #define ADMIN_ITEM             11   // item id of the admin submenu
 #define MODE_SWITCH_ITEM       12
 #define DUAL_WATCH_ITEM        13
+#define ZVEI_CHANNEL_ITEM      14
 #define MAIN_ROWS             6   // pages 1-6, page 0 holds the title, page 7 the hint
 #define EDIT_FIELD_COUNT      5
 #define FIELD_NAME            0
@@ -381,7 +382,7 @@ static bool sAdminMenu;   // the admin submenu is shown instead of the main menu
 
 // Item ids (see OpenItem) shown in each menu
 static const uint8_t sMainIds[]  = { 4, 8, 9, 10, ADMIN_ITEM };
-static const uint8_t sAdminIds[] = { 0, 1, 2, 3, 5, MODE_SWITCH_ITEM, 6, 7, DUAL_WATCH_ITEM };
+static const uint8_t sAdminIds[] = { 0, 1, 2, 3, 5, MODE_SWITCH_ITEM, 6, 7, DUAL_WATCH_ITEM, ZVEI_CHANNEL_ITEM };
 
 static uint8_t MenuCount(void)
 {
@@ -447,6 +448,9 @@ static void OpenItem(uint8_t item)
 		break;
 	case 10:
 		sMenuContext.state = MENU_PAGER_VOLUME;
+		break;
+	case ZVEI_CHANNEL_ITEM:
+		sMenuContext.state = MENU_PAGER_ZVEI_CHANNEL;
 		break;
 	case DUAL_WATCH_ITEM:
 		sMenuContext.state = MENU_PAGER_DUAL_WATCH;
@@ -631,10 +635,24 @@ bool MENU_PAGER_HandleKey(char key)
 			}
 			if (key == '+' || key == '-' || key == '0' || key == '1') {
 				if (key == '+' || key == '-') {
-					gSettingsPager.rx_power_save = gSettingsPager.rx_power_save ? 0 : 1;
+					SETTINGS_PAGER_SetPowerSave(!SETTINGS_PAGER_GetPowerSave());
 				} else {
-					gSettingsPager.rx_power_save = key == '1' ? 1 : 0;
+					SETTINGS_PAGER_SetPowerSave(key == '1');
 				}
+				SETTINGS_PAGER_Save();
+				return true;
+			}
+			break;
+
+		case MENU_PAGER_ZVEI_CHANNEL:
+			if (key == '\x1B') {
+				sMenuContext.state = MENU_PAGER_MAIN;
+				return true;
+			}
+			if (key == '+' || key == '-' || (key >= '0' && key <= '2')) {
+				const uint8_t current = SETTINGS_PAGER_GetZveiChannel();
+				SETTINGS_PAGER_SetZveiChannel(key >= '0' ? (uint8_t)(key - '0')
+					: key == '+' ? (uint8_t)((current + 1) % 3) : (uint8_t)((current + 2) % 3));
 				SETTINGS_PAGER_Save();
 				return true;
 			}
@@ -914,7 +932,7 @@ void MENU_PAGER_Draw(void)
 				" 1-Mode", " 2-Sequences", " 3-Channels",
 				gSettingsPager.admin_pin.enabled ? " 4-PIN (ON)" : " 4-PIN (OFF)",
 				" 5-Lock channel", " 6-Mode switching", " 7-RX power save", " 8-TX PIN",
-				" 9-Dual watch",
+				" 9-Dual watch", "10-ZVEI channel",
 			};
 			const char *const *items = sAdminMenu ? adminItems : mainItems;
 			const uint8_t count = MenuCount();
@@ -993,11 +1011,22 @@ void MENU_PAGER_Draw(void)
 			GFX_Text(0, 0, "RX POWER SAVE");
 			GFX_Text(0, 1, "Off");
 			GFX_Text(0, 2, "On (untested)");
-			GFX_Text(112, gSettingsPager.rx_power_save ? 2 : 1, "*");
+			GFX_Text(112, SETTINGS_PAGER_GetPowerSave() ? 2 : 1, "*");
 			GFX_Text(0, 3, "UP/DN=Change");
-			GFX_Text(0, 4, "Pager-Mode only");
+			GFX_Text(0, 4, "All modes");
 			GFX_Text(0, 5, "Display dark only:");
 			GFX_Text(0, 6, "radio naps, wakes");
+			GFX_Text(0, 7, "EXIT=Back");
+			break;
+
+		case MENU_PAGER_ZVEI_CHANNEL:
+			GFX_Text(0, 0, "ZVEI CHANNEL");
+			GFX_Text(0, 1, "0 Both channels");
+			GFX_Text(0, 2, "1 Selected only");
+			GFX_Text(0, 3, "2 Dual watch only");
+			GFX_Text(112, (uint8_t)(1 + SETTINGS_PAGER_GetZveiChannel()), "*");
+			GFX_Text(0, 5, "Where 5-tone codes");
+			GFX_Text(0, 6, "count (dual watch)");
 			GFX_Text(0, 7, "EXIT=Back");
 			break;
 

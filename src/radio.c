@@ -93,6 +93,25 @@ static uint8_t  sDwModulation;
 static uint8_t  sDwBandwidth;
 static void DwTune(bool second);
 
+// Dual watch with a restricted ZVEI channel: a channel is only visited while it matters.
+// ZVEI tones count on it, or the audio is heard in the mode (squelch), or post-alarm RX.
+static bool ZveiOn(bool second)
+{
+    const uint8_t z = SETTINGS_PAGER_GetZveiChannel();
+    return !sDwValid ? !second : (z == 0 || (z == 1 && !second) || (z == 2 && second));
+}
+
+static bool DwWanted(bool second)
+{
+    return ZveiOn(second) || gSettingsPager.mode != PAGER_MODE_STANDARD
+        || ALARM_IsPostAlarmRxActive();
+}
+
+static bool DwSwitching(void)
+{
+    return sDwValid && DwWanted(false) && DwWanted(true);
+}
+
 static void PowerSaveWake(void)
 {
     if (!sPsSleeping)
@@ -106,7 +125,7 @@ static void PowerSaveWake(void)
     BK4819_WriteRegister(BK4819_REG_3F, BK4819_REG_3F_DTMF_5TONE_FOUND);
     BK4819_Enable5Tone();
     if (sDwValid)
-        DwTune(false);   // every window starts on the selected channel
+        DwTune(!DwWanted(false));   // every window starts on the first channel that matters
 }
 
 static void PowerSaveSleep(void)
@@ -119,8 +138,7 @@ static void PowerSaveSleep(void)
 
 static bool PowerSaveEligible(void)
 {
-    return sPsAllowed && gSettingsPager.rx_power_save
-        && gSettingsPager.mode == PAGER_MODE_STANDARD
+    return sPsAllowed && SETTINGS_PAGER_GetPowerSave()
         && !sMonitor && !sAudioOpen && !AUDIO_IsPlaying()
         && !ALARM_IsRunning() && !ALARM_HasPending() && !ALARM_IsPostAlarmRxActive()
         && ZVEI_GetState() == ZVEI_STATE_IDLE;
@@ -338,14 +356,19 @@ static void DwPoll(void)
 {
     if (!sDwValid)
         return;
+    if (sDwTicks < 255)
+        sDwTicks++;
+    if (!DwSwitching()) {
+        if (!DwWanted(sDwOnSecond))
+            DwTune(!sDwOnSecond);   // park on the channel that matters
+        return;
+    }
     if (sTx || sFm || sMonitor || AUDIO_IsPlaying() || ALARM_IsRunning()
         || ZVEI_GetState() != ZVEI_STATE_IDLE) {
         sDwHold = DW_HOLD_TICKS;
         return;
     }
 
-    if (sDwTicks < 255)
-        sDwTicks++;
     const bool busy = sDwTicks >= DW_SETTLE_TICKS
         && ((gSettings.squelch != 0 && sSquelchOpen)
             || RADIO_GetRSSI_dBm() >= ZVEI_RSSI_FLOOR_DBM);
@@ -445,7 +468,8 @@ void RADIO_Poll(void)
             const bool decode_allowed = BK4819_GetRSSI_dBm() >= ZVEI_RSSI_FLOOR_DBM;
             CONSOLE_OnRadioInterrupt(status, tone_code, decode_allowed);
             // The detector's clock only runs in pager mode (ZVEI_Tick10ms)
-            if (decode_allowed && gSettingsPager.mode != PAGER_MODE_DISABLED) {
+            if (decode_allowed && gSettingsPager.mode != PAGER_MODE_DISABLED
+                && ZveiOn(sDwOnSecond)) {
                 ZVEI_ProcessDetectedToneIndex(tone_code);
                 ALARM_NotifyToneActivity();
             }
@@ -471,7 +495,7 @@ void RADIO_Poll(void)
     else if (sPsHold > 0)
         sPsHold--;
     if (sPsHold == 0 && sPsTicks >= PS_AWAKE_TICKS
-        && (!sDwValid || (sDwOnSecond && sDwTicks >= DW_DWELL_TICKS)))
+        && (!DwSwitching() || (sDwOnSecond && sDwTicks >= DW_DWELL_TICKS)))
         PowerSaveSleep();
 }
 
