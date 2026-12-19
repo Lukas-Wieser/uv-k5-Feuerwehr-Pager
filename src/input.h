@@ -21,4 +21,8 @@ typedef struct {
 // Call every 10 ms. Returns at most one event per call.
 KeyEvent_t INPUT_Poll10ms(void);
 
+// True while any key (or PTT) is pressed. Pressed keys connect the keyboard rows, which share
+// the pins of the EEPROM I2C bus, so EEPROM reads can fail meanwhile.
+bool INPUT_IsKeyDown(void);
+
 #endif
