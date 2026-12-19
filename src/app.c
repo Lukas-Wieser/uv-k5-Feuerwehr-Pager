@@ -765,15 +765,19 @@ static void FormatFrequency(uint32_t frequency, char *out)
     strcat(out, " MHz");
 }
 
+#define DUAL_ROW1_Y 13   // pixel rows of the two lines, spaced evenly between the status line and the flags
+#define DUAL_ROW2_Y 29
+
 // Dual watch: both channels as two lines, "CH1: NAME" (the frequency when there is no
 // name); the one the receiver holds while audio is open is inverted
-// Returns true if "TX-ON" (or "TX" when it is tight) was drawn beside the selected channel
+// Returns true if "TX" was drawn next to the selected channel (transmit mode on)
 static bool DrawDualRow(bool primary, uint8_t number, bool held)
 {
     RadioChannel_t channel;
     char line[24];
     line[0] = '\0';
-    // "CH1:" / "CH2:" sits at the left edge, the channel is centered in the space behind it
+    // "CH1:" / "CH2:" sits at the left edge, the name is centered on the screen as far as
+    // the label allows
     const char *label = primary ? "CH1:" : "CH2:";
     const uint8_t label_width = GFX_TextWidth(label) + 3;
     const uint8_t max_chars = (uint8_t)((LCD_WIDTH - label_width) / (GFX_CHAR_W + 1));
@@ -786,38 +790,33 @@ static bool DrawDualRow(bool primary, uint8_t number, bool held)
             }
             line[n] = '\0';
         } else {
-            FormatFrequency(channel.frequency, &line[strlen(line)]);
+            FormatFrequency(channel.frequency, line);
         }
     } else {
-        strcat(line, "--");
+        strcpy(line, "--");
     }
     const uint8_t width = GFX_TextWidth(line);
-    const uint8_t space = (uint8_t)(LCD_WIDTH - label_width);
-    const uint8_t x = width < space ? (uint8_t)(label_width + (space - width) / 2) : label_width;
-    // the selected channel a little larger (12 px) than the dual watch channel (8 px), clear of
-    // the line under the status bar
+    uint8_t x = width < LCD_WIDTH ? (uint8_t)((LCD_WIDTH - width) / 2) : 0;
+    if (x < label_width)
+        x = label_width;
+
+    // The selected channel is a little larger (12 px) than the dual watch channel (8 px)
     bool tx_shown = false;
     if (primary) {
-        GFX_TextMid(0, 16, label);
-        GFX_TextMid(x, 16, line);
-        if (sTxMode) {
-            const uint8_t room = (uint8_t)(LCD_WIDTH - x - width);
-            const char *tag = room >= 5 * (GFX_CHAR_W + 1) + 2 ? "TX-ON"
-                : (room >= 2 * (GFX_CHAR_W + 1) + 1 ? "TX" : NULL);
-            if (tag) {
-                GFX_TextRight(LCD_WIDTH, 2, tag);
-                tx_shown = true;
-            }
+        GFX_TextMid(0, DUAL_ROW1_Y, label);
+        GFX_TextMid(x, DUAL_ROW1_Y, line);
+        const uint8_t tag_x = (uint8_t)(x + width + GFX_CHAR_W);
+        if (sTxMode && tag_x + 2 * (GFX_CHAR_W + 1) <= LCD_WIDTH) {
+            GFX_TextMid(tag_x, DUAL_ROW1_Y, "TX");
+            tx_shown = true;
         }
-        if (held) {
-            GFX_InvertPage(2, 0, LCD_WIDTH - 1);
-            GFX_InvertPage(3, 0, LCD_WIDTH - 1);
-        }
-    } else {
-        GFX_Text(0, 4, label);
-        GFX_Text(x, 4, line);
         if (held)
-            GFX_InvertPage(4, 0, LCD_WIDTH - 1);
+            GFX_InvertRows(DUAL_ROW1_Y - 1, DUAL_ROW1_Y + 12, 0, LCD_WIDTH - 1);
+    } else {
+        GFX_TextPx(0, DUAL_ROW2_Y, label);
+        GFX_TextPx(x, DUAL_ROW2_Y, line);
+        if (held)
+            GFX_InvertRows(DUAL_ROW2_Y - 1, DUAL_ROW2_Y + 7, 0, LCD_WIDTH - 1);
     }
     return tx_shown;
 }

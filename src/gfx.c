@@ -123,6 +123,39 @@ uint8_t GFX_TextMid(uint8_t x, uint8_t y, const char *s)
     return x;
 }
 
+uint8_t GFX_TextPx(uint8_t x, uint8_t y, const char *s)
+{
+    if (y + 8 > LCD_HEIGHT)
+        return x;
+
+    for (; *s; s++) {
+        if (x + GFX_CHAR_W > LCD_WIDTH)
+            break;
+
+        const char c = *s;
+        if (c > ' ' && c <= '~') {
+            const uint8_t *glyph = gFontSmall[c - '!'];
+            for (uint8_t column = 0; column < GFX_CHAR_W; column++) {
+                for (uint8_t row = 0; row < 8; row++) {
+                    if (glyph[column] & (1u << row)) {
+                        const uint8_t pixel_y = (uint8_t)(y + row);
+                        gFrameBuffer[pixel_y / 8][x + column] |= 1u << (pixel_y % 8);
+                    }
+                }
+            }
+        }
+        x += GFX_CHAR_W + 1;
+    }
+    return x;
+}
+
+void GFX_InvertRows(uint8_t y0, uint8_t y1, uint8_t x0, uint8_t x1)
+{
+    for (uint8_t y = y0; y <= y1 && y < LCD_HEIGHT; y++)
+        for (uint8_t x = x0; x <= x1 && x < LCD_WIDTH; x++)
+            gFrameBuffer[y / 8][x] ^= 1u << (y % 8);
+}
+
 void GFX_TextRight(uint8_t right_x, uint8_t page, const char *s)
 {
     const uint8_t w = GFX_TextWidth(s);
