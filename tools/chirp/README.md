@@ -25,6 +25,11 @@ As on the radio, a repeated digit is sent as `R`; enter `30112` or `301R2` as
 you prefer, the firmware expects the repeat tone either way. Changes are
 uploaded together with the channels (EEPROM 0x1D10-0x1DFF) and need this
 firmware version or newer; the firmware reloads them right after the upload.
+The PIN and the dual watch channel (Settings > Feuerwehr Pager, read only) are only editable on the radio.
+Each channel has an extra setting **ZVEI-Erkennung** (on by default): with it off the firmware ignores
+5-tone codes on that channel and, in Pager-Mode with dual watch, does not visit it unless the other channel
+is also needed. It is stored in the channel attribute bit that stock CHIRP calls "compander"; the ZVEI
+setting wins if both disagree.
 The PIN is only editable on the radio. If an existing image
 was created with the generic UV-K5 driver, load this module and download a fresh
 image from the radio so CHIRP identifies it as **UV-K5 Feuerwehr Pager**.
