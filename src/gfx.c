@@ -123,6 +123,34 @@ uint8_t GFX_TextMid(uint8_t x, uint8_t y, const char *s)
     return x;
 }
 
+uint8_t GFX_TextTallPx(uint8_t x, uint8_t y, const char *s)
+{
+    if (y + 16 > LCD_HEIGHT)
+        return x;
+
+    for (; *s; s++) {
+        if (x + GFX_CHAR_W > LCD_WIDTH)
+            break;
+
+        const char c = *s;
+        if (c > ' ' && c <= '~') {
+            const uint8_t *glyph = gFontSmall[c - '!'];
+            for (uint8_t column = 0; column < GFX_CHAR_W; column++) {
+                for (uint8_t row = 0; row < 8; row++) {
+                    if (!(glyph[column] & (1u << row)))
+                        continue;
+                    for (uint8_t dy = 0; dy < 2; dy++) {
+                        const uint8_t pixel_y = (uint8_t)(y + row * 2 + dy);
+                        gFrameBuffer[pixel_y / 8][x + column] |= 1u << (pixel_y % 8);
+                    }
+                }
+            }
+        }
+        x += GFX_CHAR_W + 1;
+    }
+    return x;
+}
+
 uint8_t GFX_TextPx(uint8_t x, uint8_t y, const char *s)
 {
     if (y + 8 > LCD_HEIGHT)
