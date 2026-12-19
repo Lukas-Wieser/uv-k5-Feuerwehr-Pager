@@ -28,6 +28,9 @@ void RADIO_ApplyVolume(void);   // pager volume setting -> receive and alarm ton
 void RADIO_SetFm(bool active);
 void RADIO_SetFmAmp(bool on);
 bool RADIO_IsFm(void);
+// Dual watch: a second channel (admin menu) is listened to alternately while both are quiet.
+// True while the receiver is on the second channel.
+bool RADIO_IsDualWatchSecond(void);
 uint16_t RADIO_CtcssTenthHz(uint8_t index);   // CTCSS tone of the memory table in 0.1 Hz
 void RADIO_RestoreAudio(void);   // re-apply AF path and amplifier after a tone ended
 bool RADIO_IsMonitoring(void);

@@ -28,7 +28,7 @@ typedef struct {
     uint32_t frequency;   // 10 Hz units
     uint8_t  modulation;  // Modulation_t
     uint8_t  bandwidth;   // BK4819_FilterBandwidth_t
-    uint8_t  step_index;  // index into STEP_TABLE
+    uint8_t  dual_watch;  // raw value, see SETTINGS_GetDualWatch(); formerly an unused step index (0..8)
     uint8_t  squelch;     // 0 (open) .. 9
     uint8_t  backlight;   // 0..255
     uint8_t  channel_number; // selected CHIRP memory, 1..200
@@ -41,6 +41,12 @@ extern Settings_t gSettings;
 
 void SETTINGS_Load(void);
 void SETTINGS_Save(void);
+
+// Second channel for dual watch (radio.c): 0 = off, else channel number 1..200. Stored as
+// 8 + number in Settings_t.dual_watch; the old step index values 0..8 and an erased 0xFF
+// mean off.
+uint8_t SETTINGS_GetDualWatch(void);
+void    SETTINGS_SetDualWatch(uint8_t channel_number);
 
 // Transmit PIN (default 0000). Digits are 0-9.
 void SETTINGS_GetTxPin(uint8_t digits[4]);

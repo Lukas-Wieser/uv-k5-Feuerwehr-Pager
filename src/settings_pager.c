@@ -218,7 +218,7 @@ void SETTINGS_PAGER_Load(void)
 		if (gSettingsPager.channel_switch > 1) {
 			gSettingsPager.channel_switch = 0;
 		}
-		if (gSettingsPager.rx_power_save > 1) {
+		if (gSettingsPager.rx_power_save > 0x07) {
 			gSettingsPager.rx_power_save = 0;   // 0xFF in an erased tail
 		}
 	} else if (magic == SETTINGS_PAGER_MAGIC && version == 2) {
@@ -544,4 +544,26 @@ uint16_t SETTINGS_PAGER_BacklightSeconds(uint8_t index)
 {
 	static const uint16_t seconds[BACKLIGHT_TIME_COUNT] = { 5, 10, 20, 30, 60, 0 };
 	return index < BACKLIGHT_TIME_COUNT ? seconds[index] : 10;
+}
+
+bool SETTINGS_PAGER_GetPowerSave(void)
+{
+	return (gSettingsPager.rx_power_save & 0x01) != 0 && gSettingsPager.rx_power_save <= 0x07;
+}
+
+void SETTINGS_PAGER_SetPowerSave(bool on)
+{
+	gSettingsPager.rx_power_save = (uint8_t)((gSettingsPager.rx_power_save & 0x06) | (on ? 1 : 0));
+}
+
+uint8_t SETTINGS_PAGER_GetZveiChannel(void)
+{
+	const uint8_t value = (uint8_t)((gSettingsPager.rx_power_save >> 1) & 0x03);
+	return value <= 2 ? value : 0;
+}
+
+void SETTINGS_PAGER_SetZveiChannel(uint8_t value)
+{
+	gSettingsPager.rx_power_save = (uint8_t)((gSettingsPager.rx_power_save & 0x01)
+		| ((value <= 2 ? value : 0) << 1));
 }

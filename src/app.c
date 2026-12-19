@@ -764,7 +764,7 @@ static void DrawChannelHome(void)
     else if (RADIO_IsMonitoring())
         GFX_TextRight(LCD_WIDTH, 5, "MON");
     else if (RADIO_IsAudioOpen())
-        GFX_TextRight(LCD_WIDTH, 5, "RX");
+        GFX_TextRight(LCD_WIDTH, 5, RADIO_IsDualWatchSecond() ? "RX DW" : "RX");
 
     char flags[12];
     flags[0] = '\0';
