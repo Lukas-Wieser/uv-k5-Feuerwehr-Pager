@@ -765,19 +765,22 @@ static void FormatFrequency(uint32_t frequency, char *out)
     strcat(out, " MHz");
 }
 
-// Dual watch: both channels as two lines, "12 NAME" (the frequency when there is no
+// Dual watch: both channels as two lines, "CH1: NAME" (the frequency when there is no
 // name); the one the receiver holds while audio is open is inverted
 // Returns true if "TX-ON" (or "TX" when it is tight) was drawn beside the selected channel
 static bool DrawDualRow(bool primary, uint8_t number, bool held)
 {
     RadioChannel_t channel;
     char line[24];
-    U32ToDec(number, line, number >= 100 ? 3 : (number >= 10 ? 2 : 1));
-    strcat(line, " ");
+    line[0] = '\0';
+    // "CH1:" / "CH2:" sits at the left edge, the channel is centered in the space behind it
+    const char *label = primary ? "CH1:" : "CH2:";
+    const uint8_t label_width = GFX_TextWidth(label) + 3;
+    const uint8_t max_chars = (uint8_t)((LCD_WIDTH - label_width) / (GFX_CHAR_W + 1));
     if (number > 0 && CHANNEL_Read((uint8_t)(number - 1), &channel)) {
         if (channel.name[0]) {
-            uint8_t n = (uint8_t)strlen(line);
-            for (uint8_t i = 0; channel.name[i] && i < CHANNEL_NAME_LENGTH && n < 20; i++) {
+            uint8_t n = 0;
+            for (uint8_t i = 0; channel.name[i] && i < CHANNEL_NAME_LENGTH && n < max_chars; i++) {
                 const char c = channel.name[i];
                 line[n++] = (c >= 'a' && c <= 'z') ? (char)(c - 'a' + 'A') : c;
             }
@@ -789,11 +792,13 @@ static bool DrawDualRow(bool primary, uint8_t number, bool held)
         strcat(line, "--");
     }
     const uint8_t width = GFX_TextWidth(line);
-    const uint8_t x = width < LCD_WIDTH ? (uint8_t)((LCD_WIDTH - width) / 2) : 0;
+    const uint8_t space = (uint8_t)(LCD_WIDTH - label_width);
+    const uint8_t x = width < space ? (uint8_t)(label_width + (space - width) / 2) : label_width;
     // the selected channel a little larger (12 px) than the dual watch channel (8 px), clear of
     // the line under the status bar
     bool tx_shown = false;
     if (primary) {
+        GFX_TextMid(0, 16, label);
         GFX_TextMid(x, 16, line);
         if (sTxMode) {
             const uint8_t room = (uint8_t)(LCD_WIDTH - x - width);
@@ -809,6 +814,7 @@ static bool DrawDualRow(bool primary, uint8_t number, bool held)
             GFX_InvertPage(3, 0, LCD_WIDTH - 1);
         }
     } else {
+        GFX_Text(0, 4, label);
         GFX_Text(x, 4, line);
         if (held)
             GFX_InvertPage(4, 0, LCD_WIDTH - 1);
