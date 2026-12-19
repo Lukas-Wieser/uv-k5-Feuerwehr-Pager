@@ -680,13 +680,14 @@ static void HandleKey(KeyEvent_t ev)
 
 // ---------------------------------------------------------------- drawing
 
-// "7.84V"
+// "7.8V", rounded to one decimal
 static void FormatVolts(uint16_t v10mV, char *out)
 {
-    U32ToDec(v10mV / 100, out, v10mV >= 1000 ? 2 : 1);
+    const uint16_t tenths = (uint16_t)((v10mV + 5) / 10);
+    U32ToDec(tenths / 10, out, tenths >= 100 ? 2 : 1);
     char *p = out + strlen(out);
     *p++ = '.';
-    U32ToDec(v10mV % 100, p, 2);
+    U32ToDec(tenths % 10, p, 1);
     strcat(out, "V");
 }
 
@@ -723,8 +724,9 @@ static void DrawStatusLine(void)
         .bandwidth = gSettings.bandwidth,
     };
     CHANNEL_FormatMode(&tuned, mode);
-    // squelch level behind the modulation, e.g. "NFM  SQ3"
-    strcat(mode, "  SQ");
+    // squelch level behind the modulation, e.g. "NFM  SQ3"; one blank less while the keys are
+    // locked, which makes room for the padlock
+    strcat(mode, sLocked ? " SQ" : "  SQ");
     const size_t mode_length = strlen(mode);
     mode[mode_length] = (char)('0' + gSettings.squelch);
     mode[mode_length + 1] = '\0';
