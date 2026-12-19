@@ -767,7 +767,8 @@ static void FormatFrequency(uint32_t frequency, char *out)
 
 // Dual watch: both channels as two lines, "12 NAME" (the frequency when there is no
 // name); the one the receiver holds while audio is open is inverted
-static void DrawDualRow(bool primary, uint8_t number, bool held)
+// Returns true if "TX-ON" (or "TX" when it is tight) was drawn beside the selected channel
+static bool DrawDualRow(bool primary, uint8_t number, bool held)
 {
     RadioChannel_t channel;
     char line[24];
@@ -791,8 +792,18 @@ static void DrawDualRow(bool primary, uint8_t number, bool held)
     const uint8_t x = width < LCD_WIDTH ? (uint8_t)((LCD_WIDTH - width) / 2) : 0;
     // the selected channel a little larger (12 px) than the dual watch channel (8 px), clear of
     // the line under the status bar
+    bool tx_shown = false;
     if (primary) {
         GFX_TextMid(x, 16, line);
+        if (sTxMode) {
+            const uint8_t room = (uint8_t)(LCD_WIDTH - x - width);
+            const char *tag = room >= 5 * (GFX_CHAR_W + 1) + 2 ? "TX-ON"
+                : (room >= 2 * (GFX_CHAR_W + 1) + 1 ? "TX" : NULL);
+            if (tag) {
+                GFX_TextRight(LCD_WIDTH, 2, tag);
+                tx_shown = true;
+            }
+        }
         if (held) {
             GFX_InvertPage(2, 0, LCD_WIDTH - 1);
             GFX_InvertPage(3, 0, LCD_WIDTH - 1);
@@ -802,14 +813,16 @@ static void DrawDualRow(bool primary, uint8_t number, bool held)
         if (held)
             GFX_InvertPage(4, 0, LCD_WIDTH - 1);
     }
+    return tx_shown;
 }
 
 static void DrawChannelHome(void)
 {
     RadioChannel_t channel;
+    bool dual_tx_shown = false;
     if (RADIO_IsDualWatchActive()) {
         const bool held = RADIO_IsAudioOpen() || RADIO_IsMonitoring();
-        DrawDualRow(true, gSettings.channel_number, held && !RADIO_IsDualWatchSecond());
+        dual_tx_shown = DrawDualRow(true, gSettings.channel_number, held && !RADIO_IsDualWatchSecond());
         DrawDualRow(false, SETTINGS_GetDualWatch(), held && RADIO_IsDualWatchSecond());
     } else if (gSettings.channel_number == 0
         || !CHANNEL_Read(gSettings.channel_number - 1, &channel)) {
@@ -851,7 +864,7 @@ static void DrawChannelHome(void)
     flags[0] = '\0';
     if (sLocked)
         strcpy(flags, "LOCK");
-    if (sTxMode)
+    if (sTxMode && !dual_tx_shown)
         strcat(flags, sLocked ? " TX-ON" : "TX-ON");
     if (flags[0])
         GFX_Text((uint8_t)((LCD_WIDTH - GFX_TextWidth(flags)) / 2), 5, flags);
