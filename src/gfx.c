@@ -92,9 +92,9 @@ uint8_t GFX_TextTall(uint8_t x, uint8_t page, const char *s)
     return x;
 }
 
-uint8_t GFX_TextMid(uint8_t x, uint8_t y, const char *s)
+uint8_t GFX_TextLargePx(uint8_t x, uint8_t y, const char *s)
 {
-    if (y + 12 > LCD_HEIGHT)
+    if (y + 18 > LCD_HEIGHT)
         return x;
 
     for (; *s; s++) {
@@ -108,39 +108,10 @@ uint8_t GFX_TextMid(uint8_t x, uint8_t y, const char *s)
                 for (uint8_t row = 0; row < 8; row++) {
                     if (!(glyph[column] & (1u << row)))
                         continue;
-
-                    // rows 0..7 -> 0, 1-2, 3, 4-5, 6, 7-8, 9, 10-11: 1.5 times as tall
-                    const uint8_t top = (uint8_t)(y + (3 * row) / 2);
-                    for (uint8_t dy = 0; dy < 1 + (row & 1); dy++) {
+                    // rows 0..7 -> 0-1, 2-4, 5-6, 7-9, 10-11, 12-14, 15-16, 17-19: 2.5 times as tall
+                    const uint8_t top = (uint8_t)(y + (5 * row) / 2);
+                    for (uint8_t dy = 0; dy < 2 + (row & 1); dy++) {
                         const uint8_t pixel_y = (uint8_t)(top + dy);
-                        gFrameBuffer[pixel_y / 8][x + column] |= 1u << (pixel_y % 8);
-                    }
-                }
-            }
-        }
-        x += GFX_CHAR_W + 1;
-    }
-    return x;
-}
-
-uint8_t GFX_TextTallPx(uint8_t x, uint8_t y, const char *s)
-{
-    if (y + 16 > LCD_HEIGHT)
-        return x;
-
-    for (; *s; s++) {
-        if (x + GFX_CHAR_W > LCD_WIDTH)
-            break;
-
-        const char c = *s;
-        if (c > ' ' && c <= '~') {
-            const uint8_t *glyph = gFontSmall[c - '!'];
-            for (uint8_t column = 0; column < GFX_CHAR_W; column++) {
-                for (uint8_t row = 0; row < 8; row++) {
-                    if (!(glyph[column] & (1u << row)))
-                        continue;
-                    for (uint8_t dy = 0; dy < 2; dy++) {
-                        const uint8_t pixel_y = (uint8_t)(y + row * 2 + dy);
                         gFrameBuffer[pixel_y / 8][x + column] |= 1u << (pixel_y % 8);
                     }
                 }

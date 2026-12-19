@@ -783,15 +783,14 @@ static void FormatFrequency(uint32_t frequency, char *out)
     strcat(out, " MHz");
 }
 
-// Pixel rows of the two dual watch lines: the CH1 name is double height (14 px), its label and
-// "TX" use the small font like CH2, centered beside it
-#define DUAL_ROW1_Y       12
-#define DUAL_ROW1_SMALL_Y 15
-#define DUAL_ROW2_Y       31
+// Pixel rows of the two channel lines: the name of the selected channel is 2.5 times as tall
+// (up to 18 px), its label and "TX" use the small font like the second line, centered beside it
+#define DUAL_ROW1_Y       11
+#define DUAL_ROW1_SMALL_Y 16
+#define DUAL_ROW2_Y       32
 
 // Dual watch: both channels as two lines, "CH1: NAME" (the frequency when there is no
 // name); the one the receiver holds while audio is open is inverted
-// Returns true if "TX" was drawn next to the selected channel (transmit mode on)
 // Channel read for drawing. Two keys pressed in one keyboard column short SCL to SDA of the
 // EEPROM bus, so the read fails; while a key is down the last good copy is shown instead.
 static bool ReadChannelForDisplay(uint8_t number, RadioChannel_t *channel)
@@ -820,14 +819,15 @@ static bool ReadChannelForDisplay(uint8_t number, RadioChannel_t *channel)
     return false;
 }
 
-static bool DrawDualRow(bool primary, uint8_t number, bool held)
+// "CH1: NAME" / "CH2: NAME" (dual watch) or "CH: NAME" (single channel). Returns true if "TX"
+// was drawn next to the selected channel (transmit mode on)
+static bool DrawDualRow(const char *label, bool primary, uint8_t number, bool held)
 {
     RadioChannel_t channel;
     char line[24];
     line[0] = '\0';
     // "CH1:" / "CH2:" sits at the left edge, the name is centered on the screen as far as
     // the label allows
-    const char *label = primary ? "CH1:" : "CH2:";
     const uint8_t label_width = GFX_TextWidth(label) + 3;
     const uint8_t max_chars = (uint8_t)((LCD_WIDTH - label_width) / (GFX_CHAR_W + 1));
     if (ReadChannelForDisplay(number, &channel)) {
@@ -842,25 +842,24 @@ static bool DrawDualRow(bool primary, uint8_t number, bool held)
             FormatFrequency(channel.frequency, line);
         }
     } else {
-        strcpy(line, "--");
+        strcpy(line, primary ? "NO CHANNEL" : "--");
     }
     const uint8_t width = GFX_TextWidth(line);
     uint8_t x = width < LCD_WIDTH ? (uint8_t)((LCD_WIDTH - width) / 2) : 0;
     if (x < label_width)
         x = label_width;
 
-    // The selected channel is a little larger (12 px) than the dual watch channel (8 px)
     bool tx_shown = false;
     if (primary) {
         GFX_TextPx(0, DUAL_ROW1_SMALL_Y, label);
-        GFX_TextTallPx(x, DUAL_ROW1_Y, line);
+        GFX_TextLargePx(x, DUAL_ROW1_Y, line);
         const uint8_t tag_x = (uint8_t)(LCD_WIDTH - 2 * (GFX_CHAR_W + 1) + 1);   // right aligned
         if (sTxMode && x + width + 3 <= tag_x) {
             GFX_TextPx(tag_x, DUAL_ROW1_SMALL_Y, "TX");
             tx_shown = true;
         }
         if (held)
-            GFX_InvertRows(DUAL_ROW1_Y - 1, DUAL_ROW1_Y + 14, 0, LCD_WIDTH - 1);
+            GFX_InvertRows(DUAL_ROW1_Y - 1, DUAL_ROW1_Y + 19, 0, LCD_WIDTH - 1);
     } else {
         GFX_TextPx(0, DUAL_ROW2_Y, label);
         GFX_TextPx(x, DUAL_ROW2_Y, line);
@@ -876,43 +875,19 @@ static void DrawChannelHome(void)
     bool dual_tx_shown = false;   // transmit mode shown beside the channel
     if (RADIO_IsDualWatchActive()) {
         const bool held = RADIO_IsAudioOpen() || RADIO_IsMonitoring();
-        dual_tx_shown = DrawDualRow(true, gSettings.channel_number, held && !RADIO_IsDualWatchSecond());
-        DrawDualRow(false, SETTINGS_GetDualWatch(), held && RADIO_IsDualWatchSecond());
-    } else if (!ReadChannelForDisplay(gSettings.channel_number, &channel)) {
-        GFX_Text(0, 1, "NO CHANNEL");
-        GFX_BigText(3, 2, "NO CHANNEL");
+        dual_tx_shown = DrawDualRow("CH1:", true, gSettings.channel_number,
+                                    held && !RADIO_IsDualWatchSecond());
+        DrawDualRow("CH2:", false, SETTINGS_GetDualWatch(), held && RADIO_IsDualWatchSecond());
     } else {
-        char label[CHANNEL_NAME_LENGTH + 1];
-        char frequency[20];
-
-        uint8_t name_length = 0;
-        while (channel.name[name_length] && name_length < CHANNEL_NAME_LENGTH) {
-            char c = channel.name[name_length];
-            if (c >= 'a' && c <= 'z')
-                c -= 'a' - 'A';
-            label[name_length++] = c;
-        }
-        label[name_length] = '\0';
-
-        const uint8_t visible_length = name_length > 9 ? 9 : name_length;
-        const uint8_t name_width = visible_length
-            ? visible_length * GFX_BIG_TEXT_CHAR_W - 2 : 0;
-        const uint8_t name_x = name_width < LCD_WIDTH ? (LCD_WIDTH - name_width) / 2 : 0;
-        GFX_BigText(name_x, 2, label);
-
-        FormatFrequency(channel.frequency, frequency);
-        const uint8_t frequency_width = GFX_TextWidth(frequency);
-        const uint8_t frequency_x = frequency_width < LCD_WIDTH ? (LCD_WIDTH - frequency_width) / 2 : 0;
-        GFX_Text(frequency_x, 4, frequency);
-        if (sTxMode) {
-            // right of the frequency: "TX-ON", or "TX" when that is too wide
-            const uint8_t room = (uint8_t)(LCD_WIDTH - frequency_x - frequency_width);
-            const char *tag = room >= 5 * (GFX_CHAR_W + 1) + 3 ? "TX-ON"
-                : (room >= 2 * (GFX_CHAR_W + 1) + 2 ? "TX" : NULL);
-            if (tag) {
-                GFX_TextRight(LCD_WIDTH, 4, tag);
-                dual_tx_shown = true;
-            }
+        // same layout as with dual watch: "CH: NAME", then "Freq: 446.00625 MHz"
+        dual_tx_shown = DrawDualRow("CH:", true, gSettings.channel_number, false);
+        if (ReadChannelForDisplay(gSettings.channel_number, &channel)) {
+            char frequency[20];
+            FormatFrequency(channel.frequency, frequency);
+            GFX_TextPx(0, DUAL_ROW2_Y, "Freq:");
+            if (GFX_TextWidth(frequency) + GFX_TextWidth("Freq:") + 1 > LCD_WIDTH)
+                frequency[strlen(frequency) - 4] = '\0';   // 4-digit MHz: leave out " MHz"
+            GFX_TextPx((uint8_t)(LCD_WIDTH - GFX_TextWidth(frequency) + 1), DUAL_ROW2_Y, frequency);
         }
     }
 
