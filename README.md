@@ -100,6 +100,7 @@ Details and the exact editor keys: [ZVEI_5TON_EINSTELLUNG.md](ZVEI_5TON_EINSTELL
 
 ### Home screen
 - Top row: modulation (`NFM`, `WFM`, `AM`) and squelch level at the left, battery and channel number at the right.
+- **Channel lines:** `CH: NAME` (name in large letters, `TX` at the right while transmit mode is on), below it `Freq: 446.00625 MHz`. With dual watch the second line becomes the dual watch channel (`CH1: NAME` / `CH2: NAME`); the line the receiver holds while audio is open is inverted.
 - **Number keys** type a channel number (1-200); it is applied after the third digit or a short pause, EXIT cancels. **UP/DOWN** change the channel (hold = fast). Both only if "Lock channel" is off. The side keys change the squelch (`SQ0` = open).
 - **MENU** short: alarm list. **MENU** long: settings menu (PIN, default `1234`, change it before real use).
 - **F** short: FM radio. **F** long: key lock (padlock symbol on the status line). EXIT and PTT still silence an alarm while locked.
@@ -233,7 +234,7 @@ Admin menu:
 |---|---|---|
 | 1 | Mode | Radio-Mode / Pager-Mode / Pager+Radio |
 | 2 | Sequences | 16 slots: name (14 characters, multi-tap), code (5 characters 0-9 or `*` = R), alarm type (with preview), duration, active. Repeated digits are entered as such (`10112`), the firmware expects the second one as R tone (`101R2`). |
-| 3 | Channels | **1 Primary**: UP/DOWN (hold = fast) or number choose a memory, `*` uses it as the active channel, MENU creates/edits it: name, frequency, FM/AM, width, TX shift and offset, power, CTCSS (keys `1` `2`), ZVEI on/off for this channel; Delete is the last field. **2 Secondary**: same list plus an `OFF` entry in front; `*` makes the memory the dual watch channel (receiver alternates between both while quiet, works with RX power save; untested). With dual watch the home screen shows both channels as two lines (`12 NAME`, or the frequency without a name) instead of the big name and frequency; the line the receiver holds while audio is open is inverted. A channel with ZVEI off is not visited in Pager-Mode if the other one is enough |
+| 3 | Channels | **1 Primary**: UP/DOWN (hold = fast) or number choose a memory, `*` uses it as the active channel, MENU creates/edits it: name, frequency, FM/AM, width, TX shift and offset, power, CTCSS (keys `1` `2`), ZVEI on/off for this channel; Delete is the last field. **2 Secondary**: same list plus an `OFF` entry in front; `*` makes the memory the dual watch channel (receiver alternates between both while quiet, works with RX power save; untested). A channel with ZVEI off is not visited in Pager-Mode if the other one is enough |
 | 4 | PIN | Admin PIN on/off/new |
 | 5 | Lock channel | On: the channel is fixed, UP/DOWN and number keys do not change it (default). Off: they do |
 | 6 | Mode switching | Allowed (default) / not allowed: **\*** no longer switches the mode and the home screen hides the mode line |
