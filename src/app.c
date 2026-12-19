@@ -763,9 +763,10 @@ static void DrawStatusLine(void)
         GFX_TextRight((uint8_t)(LCD_WIDTH - field - (GFX_CHAR_W + 1)), 0, buf);   // one blank
         battery_left = (uint8_t)(LCD_WIDTH - field - (GFX_CHAR_W + 1) - GFX_TextWidth(buf));
     }
-    // key lock: padlock just left of the battery, if the mode text leaves room
-    if (sLocked && battery_left >= mode_end + 3 + 7 + 2)
-        DrawLockIcon((uint8_t)(battery_left - 3 - 7));
+    // key lock: padlock centered in the gap between the mode text and the battery (7 px wide,
+    // at least one blank on each side; not shown when "LOW BAT" or a long mode text fill it)
+    if (sLocked && battery_left >= mode_end + 9)
+        DrawLockIcon((uint8_t)(mode_end + (battery_left - mode_end - 7) / 2));
     GFX_HLine(0, LCD_WIDTH - 1, 9);
 }
 
