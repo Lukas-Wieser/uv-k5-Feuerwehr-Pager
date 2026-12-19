@@ -39,6 +39,8 @@ const uint16_t RADIO_STEP_TABLE[RADIO_STEP_COUNT] = {
 #define ZVEI_RSSI_FLOOR_DBM (-97)
 
 static bool sSquelchOpen;
+static bool sDwValid;           // dual watch: a second channel is set and differs from the first
+static uint8_t sRxModulation;   // modulation of the tuned channel (primary or dual watch)
 static bool sMonitor;
 static bool sAudioOpen;
 static uint8_t sSquelchSampleTicks;
@@ -106,7 +108,7 @@ static bool PowerSaveEligible(void)
 {
     return sPsAllowed && gSettingsPager.rx_power_save
         && gSettingsPager.mode == PAGER_MODE_STANDARD
-        && !sMonitor && !sAudioOpen && !AUDIO_IsPlaying()
+        && !sDwValid && !sMonitor && !sAudioOpen && !AUDIO_IsPlaying()
         && !ALARM_IsRunning() && !ALARM_HasPending() && !ALARM_IsPostAlarmRxActive()
         && ZVEI_GetState() == ZVEI_STATE_IDLE;
 }
@@ -132,7 +134,7 @@ static void ApplyAudio(bool open)
             [MOD_AM]  = BK4819_AF_AM,
             [MOD_USB] = BK4819_AF_BASEBAND2,
         };
-        BK4819_SetAF(af[gSettings.modulation]);
+        BK4819_SetAF(af[sRxModulation]);
         BOARD_SetAudioAmp(true);
     } else {
         BOARD_SetAudioAmp(sFmAmp);   // the FM radio may still use the speaker
@@ -250,22 +252,119 @@ static void UpdateSquelch(void)
     }
 }
 
-static void ConfigureModulation(void)
+static void ConfigureModulation(uint8_t modulation)
 {
-    const bool am  = gSettings.modulation == MOD_AM;
-    const bool usb = gSettings.modulation == MOD_USB;
+    const bool am  = modulation == MOD_AM;
+    const bool usb = modulation == MOD_USB;
 
     BK4819_SetRegValue(afDacGainRegSpec, 0xF);
     BK4819_WriteRegister(BK4819_REG_3D, usb ? 0 : 0x2AAB);
-    BK4819_SetRegValue(afcDisableRegSpec, gSettings.modulation != MOD_FM);
+    BK4819_SetRegValue(afcDisableRegSpec, modulation != MOD_FM);
 
     BK4819_SetAGC(true);
     BK4819_InitAGC(am);
 }
 
+// ---- Dual watch (admin menu "Dual watch") ---------------------------------------------
+//
+// While the channel is quiet the receiver alternates between the selected channel and a
+// second one, each with its own frequency, modulation and bandwidth. A carrier at or above
+// the decode floor, an open squelch or a ZVEI decode in progress keeps it on that channel
+// until the channel has been quiet for DW_HOLD_TICKS. Like the power saving, this can miss
+// the first moments of a transmission (up to about 2 * DW_DWELL_TICKS); tone IDs are
+// normally sent twice. RX power save is not used while dual watch runs.
+#define DW_SETTLE_TICKS 3    // 30 ms until the RSSI after a retune can be trusted
+#define DW_DWELL_TICKS  6    // 60 ms per channel
+#define DW_HOLD_TICKS   200  // 2 s after the last carrier
+
+static bool     sDwOnSecond;
+static uint8_t  sDwTicks;
+static uint16_t sDwHold;
+static uint32_t sDwFrequency;
+static uint8_t  sDwModulation;
+static uint8_t  sDwBandwidth;
+
+static void DwLoad(void)
+{
+    RadioChannel_t channel;
+    const uint8_t number = SETTINGS_GetDualWatch();
+
+    sDwValid = number != 0 && number != gSettings.channel_number
+        && CHANNEL_Read((uint8_t)(number - 1), &channel)
+        && (channel.frequency != gSettings.frequency
+            || channel.modulation != gSettings.modulation
+            || channel.bandwidth != gSettings.bandwidth);
+    if (sDwValid) {
+        sDwFrequency  = channel.frequency;
+        sDwModulation = channel.modulation;
+        sDwBandwidth  = channel.bandwidth;
+    }
+    sDwOnSecond = false;
+    sDwTicks = 0;
+    sDwHold = 0;
+}
+
+static void DwTune(bool second)
+{
+    const uint32_t f = second ? sDwFrequency : gSettings.frequency;
+    const uint8_t modulation = second ? sDwModulation : gSettings.modulation;
+    const uint8_t bandwidth = second ? sDwBandwidth : gSettings.bandwidth;
+
+    sDwOnSecond = second;
+    sDwTicks = 0;
+    sRxModulation = modulation;
+
+    BK4819_WriteRegister(BK4819_REG_3F, 0);
+    BK4819_SetFilterBandwidth((BK4819_FilterBandwidth_t)bandwidth, false);
+    BK4819_SetFrequency(f);
+    ConfigureSquelch(f);
+    BK4819_PickRXFilterPathBasedOnFrequency(f);
+    ConfigureModulation(modulation);
+    BK4819_WriteRegister(BK4819_REG_02, 0);
+    BK4819_WriteRegister(BK4819_REG_3F, BK4819_REG_3F_DTMF_5TONE_FOUND);
+    BK4819_Enable5Tone();
+
+    sSquelchOpen = gSettings.squelch == 0;
+    sSquelchSampleTicks = 0;
+    sSquelchHang = 0;
+}
+
+// Called every tick while the receiver is awake: swap channels while both are quiet
+static void DwPoll(void)
+{
+    if (!sDwValid)
+        return;
+    if (sTx || sFm || sMonitor || AUDIO_IsPlaying() || ALARM_IsRunning()
+        || ZVEI_GetState() != ZVEI_STATE_IDLE) {
+        sDwHold = DW_HOLD_TICKS;
+        return;
+    }
+
+    if (sDwTicks < 255)
+        sDwTicks++;
+    const bool busy = sDwTicks >= DW_SETTLE_TICKS
+        && ((gSettings.squelch != 0 && sSquelchOpen)
+            || RADIO_GetRSSI_dBm() >= ZVEI_RSSI_FLOOR_DBM);
+    if (busy)
+        sDwHold = DW_HOLD_TICKS;
+    else if (sDwHold > 0)
+        sDwHold--;
+
+    if (sDwHold == 0 && sDwTicks >= DW_DWELL_TICKS)
+        DwTune(!sDwOnSecond);
+}
+
+bool RADIO_IsDualWatchSecond(void)
+{
+    return sDwValid && sDwOnSecond;
+}
+
 void RADIO_Apply(void)
 {
     const uint32_t f = gSettings.frequency;
+
+    DwLoad();
+    sRxModulation = gSettings.modulation;
 
     sPsSleeping = false;   // the set-up below wakes the chip completely
     sPsTicks = 0;
@@ -302,7 +401,7 @@ void RADIO_Apply(void)
     BK4819_DisableScramble();
     BK4819_SetCompander(0);
     BK4819_DisableVox();
-    ConfigureModulation();
+    ConfigureModulation(gSettings.modulation);
 
     BK4819_WriteRegister(BK4819_REG_3F, BK4819_REG_3F_DTMF_5TONE_FOUND);
     BK4819_Enable5Tone();
@@ -351,6 +450,7 @@ void RADIO_Poll(void)
         }
     }
     UpdateSquelch();
+    DwPoll();
     UpdateAudio();
 
     if (!PowerSaveEligible()) {
@@ -494,6 +594,8 @@ void RADIO_TxStop(void)
 void RADIO_SetMonitor(bool on)
 {
     PowerSaveWake();
+    if (on && sDwOnSecond && !sTx)
+        DwTune(false);   // monitor the selected channel
     sMonitor = on;
     UpdateAudio();
 }

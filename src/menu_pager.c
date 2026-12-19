@@ -27,6 +27,7 @@
 #define LIST_ROWS             6
 #define ADMIN_ITEM             11   // item id of the admin submenu
 #define MODE_SWITCH_ITEM       12
+#define DUAL_WATCH_ITEM        13
 #define MAIN_ROWS             6   // pages 1-6, page 0 holds the title, page 7 the hint
 #define EDIT_FIELD_COUNT      5
 #define FIELD_NAME            0
@@ -351,11 +352,36 @@ static bool HandleSequenceDuration(char key)
 	return key == '+' || key == '-';
 }
 
+// Next programmed channel (not the selected one) in the direction of the key, or off after
+// the last one. Returns the new dual watch channel number, 0 = off.
+static uint8_t NextDualWatch(uint8_t current, int direction)
+{
+	RadioChannel_t channel;
+	uint8_t index;
+	uint8_t start = current == 0
+		? (direction > 0 ? CHANNEL_COUNT - 1 : 0) : (uint8_t)(current - 1);
+
+	for (uint8_t tries = 0; tries < 2; tries++) {
+		if (!CHANNEL_FindNext(start, direction, &index, &channel))
+			return 0;
+		const uint8_t number = (uint8_t)(index + 1);
+		const bool wrapped = current != 0
+			&& (direction > 0 ? number <= current : number >= current);
+		if (wrapped)
+			return 0;
+		if (number != gSettings.channel_number)
+			return number;
+		start = index;   // skip the selected channel
+		current = number;
+	}
+	return 0;
+}
+
 static bool sAdminMenu;   // the admin submenu is shown instead of the main menu
 
 // Item ids (see OpenItem) shown in each menu
 static const uint8_t sMainIds[]  = { 4, 8, 9, 10, ADMIN_ITEM };
-static const uint8_t sAdminIds[] = { 0, 1, 2, 3, 5, MODE_SWITCH_ITEM, 6, 7 };
+static const uint8_t sAdminIds[] = { 0, 1, 2, 3, 5, MODE_SWITCH_ITEM, 6, 7, DUAL_WATCH_ITEM };
 
 static uint8_t MenuCount(void)
 {
@@ -421,6 +447,9 @@ static void OpenItem(uint8_t item)
 		break;
 	case 10:
 		sMenuContext.state = MENU_PAGER_VOLUME;
+		break;
+	case DUAL_WATCH_ITEM:
+		sMenuContext.state = MENU_PAGER_DUAL_WATCH;
 		break;
 	case MODE_SWITCH_ITEM:
 		sMenuContext.state = MENU_PAGER_MODE_SWITCH;
@@ -607,6 +636,19 @@ bool MENU_PAGER_HandleKey(char key)
 					gSettingsPager.rx_power_save = key == '1' ? 1 : 0;
 				}
 				SETTINGS_PAGER_Save();
+				return true;
+			}
+			break;
+
+		case MENU_PAGER_DUAL_WATCH:
+			if (key == '\x1B') {
+				sMenuContext.state = MENU_PAGER_MAIN;
+				return true;
+			}
+			if (key == '+' || key == '-' || key == '0') {
+				SETTINGS_SetDualWatch(key == '0' ? 0
+					: NextDualWatch(SETTINGS_GetDualWatch(), key == '+' ? 1 : -1));
+				RADIO_Apply();
 				return true;
 			}
 			break;
@@ -872,6 +914,7 @@ void MENU_PAGER_Draw(void)
 				" 1-Mode", " 2-Sequences", " 3-Channels",
 				gSettingsPager.admin_pin.enabled ? " 4-PIN (ON)" : " 4-PIN (OFF)",
 				" 5-Lock channel", " 6-Mode switching", " 7-RX power save", " 8-TX PIN",
+				" 9-Dual watch",
 			};
 			const char *const *items = sAdminMenu ? adminItems : mainItems;
 			const uint8_t count = MenuCount();
@@ -957,6 +1000,30 @@ void MENU_PAGER_Draw(void)
 			GFX_Text(0, 6, "radio naps, wakes");
 			GFX_Text(0, 7, "EXIT=Back");
 			break;
+
+		case MENU_PAGER_DUAL_WATCH: {
+			const uint8_t number = SETTINGS_GetDualWatch();
+			RadioChannel_t channel;
+			GFX_Text(0, 0, "DUAL WATCH");
+			if (number != 0 && CHANNEL_Read((uint8_t)(number - 1), &channel)) {
+				char line[24] = "CH ";
+				char digits[4];
+				digits[0] = (char)('0' + number / 100);
+				digits[1] = (char)('0' + number / 10 % 10);
+				digits[2] = (char)('0' + number % 10);
+				digits[3] = '\0';
+				strcat(line, digits[0] == '0' ? (digits[1] == '0' ? digits + 2 : digits + 1) : digits);
+				GFX_Text(0, 2, line);
+				GFX_Text(0, 3, channel.name);
+			} else {
+				GFX_Text(0, 2, "Off");
+			}
+			GFX_Text(0, 4, "UP/DN=Channel 0=Off");
+			GFX_Text(0, 5, "Listens to this one");
+			GFX_Text(0, 6, "alternately (untested)");
+			GFX_Text(0, 7, "EXIT=Back");
+			break;
+		}
 
 		case MENU_PAGER_BACKLIGHT: {
 			static const char *const labels[BACKLIGHT_TIME_COUNT] = {

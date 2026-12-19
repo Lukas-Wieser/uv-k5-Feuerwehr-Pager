@@ -15,7 +15,7 @@ static void Defaults(void)
     gSettings.frequency  = 44600625;  // 446.00625 MHz
     gSettings.modulation = MOD_FM;
     gSettings.bandwidth  = BK4819_FILTER_BW_NARROW;
-    gSettings.step_index = RADIO_DEFAULT_STEP_INDEX;
+    gSettings.dual_watch = 0;
     gSettings.squelch    = 3;
     gSettings.backlight  = 160;
     gSettings.channel_number = 1;
@@ -35,7 +35,6 @@ void SETTINGS_Load(void)
         || !RADIO_IsValidFrequency(gSettings.frequency)
         || gSettings.modulation >= MOD_COUNT
         || gSettings.bandwidth > BK4819_FILTER_BW_NARROWER
-        || gSettings.step_index >= RADIO_STEP_COUNT
         || gSettings.squelch > 9
         || gSettings.channel_number == 0
         || gSettings.channel_number > 200)
@@ -43,6 +42,19 @@ void SETTINGS_Load(void)
         Defaults();
         SETTINGS_Save();
     }
+}
+
+uint8_t SETTINGS_GetDualWatch(void)
+{
+    const uint8_t raw = gSettings.dual_watch;
+    return (raw > 8 && raw <= 8 + CHANNEL_COUNT) ? (uint8_t)(raw - 8) : 0;
+}
+
+void SETTINGS_SetDualWatch(uint8_t channel_number)
+{
+    gSettings.dual_watch = channel_number >= 1 && channel_number <= CHANNEL_COUNT
+        ? (uint8_t)(8 + channel_number) : 0;
+    SETTINGS_Save();
 }
 
 void SETTINGS_GetTxPin(uint8_t digits[4])

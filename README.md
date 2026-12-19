@@ -116,7 +116,7 @@ Opens with a short **F** (BK1080, 87.5-108 MHz) and closes with **F**. Number ke
 ### Transmit mode
 Off after every start. Hold **\*** and press **PTT**, then enter the transmit PIN (default `0000`) to switch it on (`TX-ON`); the same gesture switches it off. PTT then transmits with the settings of the CHIRP channel (offset, CTCSS, power), only on 136-174 and 400-470 MHz, at most 60 s. DCS, reversed and AM channels are refused. Switching it on changes Pager-Mode to Pager+Radio (not stored).
 
-**Untested on hardware:** transmit mode, FM radio, RX power save. Use transmitting only where you are allowed to.
+**Untested on hardware:** transmit mode, FM radio, RX power save, dual watch. Use transmitting only where you are allowed to.
 
 ### Channels
 No channel is hard-coded. Channels come from CHIRP ([instructions](tools/chirp/README.md)) or from the channel editor in the settings menu (admin menu, item 3); the 5-tone sequences and the settings below can be edited there too. A firmware update never touches the channels (EEPROM 0x0000-0x1CFF).
@@ -238,6 +238,7 @@ Admin menu:
 | 5 | Lock channel | On: the channel is fixed, UP/DOWN and number keys do not change it (default). Off: they do |
 | 6 | Mode switching | Allowed (default) / not allowed: **\*** no longer switches the mode and the home screen hides the mode line |
 | 7 | RX power save | Experimental, default off: receiver naps while the display is dark |
+| 9 | Dual watch | Second channel (UP/DN, `0` = off) that is listened to alternately with the selected one; stays on a channel while it is busy. Untested, replaces RX power save while active |
 | 8 | TX PIN | Transmit PIN (default `0000`) |
 
 ### EEPROM Layout
