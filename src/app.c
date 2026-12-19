@@ -785,9 +785,10 @@ static void FormatFrequency(uint32_t frequency, char *out)
 
 // Pixel rows of the two channel lines: the name of the selected channel is 2.5 times as tall
 // (up to 18 px), its label and "TX" use the small font like the second line, centered beside it
-#define DUAL_ROW1_Y       11
-#define DUAL_ROW1_SMALL_Y 16
-#define DUAL_ROW2_Y       32
+#define DUAL_ROW1_Y       14
+#define DUAL_ROW1_SMALL_Y 19
+#define DUAL_ROW2_Y       34
+#define STATUS_Y          45   // mode / notice line, with the RX, MON and TX tag at its right edge
 
 // Dual watch: both channels as two lines, "CH1: NAME" (the frequency when there is no
 // name); the one the receiver holds while audio is open is inverted
@@ -891,23 +892,32 @@ static void DrawChannelHome(void)
         }
     }
 
+    // One line: the mode (or a short notice) centered, a tag for the radio state at the right edge
+    const char *middle = NULL;
+    if (sNoticeTicks)
+        middle = sNotice;
+    else if (SETTINGS_PAGER_GetModeSwitching())
+        middle = ModeLabel();
+    const char *tag = NULL;
     if (RADIO_IsTransmitting())
-        GFX_TextRight(LCD_WIDTH, 5, "TX");
+        tag = "TX";
     else if (RADIO_IsMonitoring())
-        GFX_TextRight(LCD_WIDTH, 5, "MON");
+        tag = "MON";
     else if (RADIO_IsAudioOpen())
-        GFX_TextRight(LCD_WIDTH, 5, RADIO_IsDualWatchSecond() ? "RX DW" : "RX");
-
-    // the key lock is a padlock on the status line; "TX-ON" only lands here without room beside the channel
-    if (sTxMode && !dual_tx_shown)
-        GFX_Text((uint8_t)((LCD_WIDTH - GFX_TextWidth("TX-ON")) / 2), 5, "TX-ON");
-
-    if (sNoticeTicks) {
-        const uint8_t width = GFX_TextWidth(sNotice);
-        GFX_Text(width < LCD_WIDTH ? (LCD_WIDTH - width) / 2 : 0, 6, sNotice);
-    } else if (SETTINGS_PAGER_GetModeSwitching()) {
-        const char *label = ModeLabel();
-        GFX_Text((uint8_t)((LCD_WIDTH - GFX_TextWidth(label)) / 2), 6, label);
+        tag = "RX";
+    else if (sTxMode && !dual_tx_shown)
+        tag = "TX";   // transmit mode on, no room beside the channel name
+    uint8_t middle_end = 0;
+    if (middle) {
+        const uint8_t width = GFX_TextWidth(middle);
+        const uint8_t x = width < LCD_WIDTH ? (uint8_t)((LCD_WIDTH - width) / 2) : 0;
+        GFX_TextPx(x, STATUS_Y, middle);
+        middle_end = (uint8_t)(x + width);
+    }
+    if (tag) {
+        const uint8_t x = (uint8_t)(LCD_WIDTH - GFX_TextWidth(tag) + 1);
+        if (middle_end + 2 <= x)
+            GFX_TextPx(x, STATUS_Y, tag);
     }
 }
 
