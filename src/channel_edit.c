@@ -19,13 +19,14 @@ typedef enum {
 } State_t;
 
 typedef enum {
-	F_NAME, F_FREQ, F_MOD, F_BW, F_SHIFT, F_OFFSET, F_POWER, F_TONE, F_DELETE, F_COUNT
+	F_NAME, F_FREQ, F_MOD, F_BW, F_SHIFT, F_OFFSET, F_POWER, F_TONE, F_ZVEI, F_DELETE, F_COUNT
 } Field_t;
 
 #define FIELD_ROWS      6
 #define NUMBER_MAX_LEN  9   // "123.45678"
 
 static State_t      sState;
+static bool         sSecondary;        // choosing the dual watch channel (extra entry "off")
 static uint8_t      sIndex;            // memory 0..199
 static ChannelRaw_t sRaw;
 static bool         sDirty;
@@ -120,6 +121,8 @@ static void Commit(void)
 		CHANNEL_ApplyToSettings(sIndex, &channel);
 		SETTINGS_Save();
 		RADIO_Apply();
+	} else if (SETTINGS_GetDualWatch() == sIndex + 1u) {
+		RADIO_Apply();   // reload the dual watch channel
 	}
 }
 
@@ -199,7 +202,7 @@ static void FormatTone(uint8_t value, char *out)
 }
 
 static const char *const sFieldLabel[F_COUNT] = {
-	"Name", "Freq", "Mod", "Width", "TX", "Offset", "Power", "Tone", "Delete"
+	"Name", "Freq", "Mod", "Width", "TX", "Offset", "Power", "Tone", "ZVEI", "Delete"
 };
 
 static void FormatFieldValue(uint8_t field, char *out)
@@ -214,6 +217,7 @@ static void FormatFieldValue(uint8_t field, char *out)
 	case F_OFFSET: FormatFrequency(OFFSET > 13000000 ? 0 : OFFSET, out); break;
 	case F_POWER:  strcpy(out, PowerText((FLAGS2 >> 2) & 3)); break;
 	case F_TONE:   FormatTone(ToneValue(), out); break;
+	case F_ZVEI:   strcpy(out, (sRaw.attributes & CHANNEL_ATTR_ZVEI_OFF) ? "Off" : "On"); break;
 	default:       break;
 	}
 }
@@ -299,7 +303,8 @@ static uint8_t EnumCount(uint8_t field)
 {
 	switch (field) {
 	case F_MOD:
-	case F_BW:    return 2;
+	case F_BW:
+	case F_ZVEI:  return 2;
 	case F_SHIFT: return 4;
 	case F_POWER: return 3;
 	case F_TONE:  return CHANNEL_CTCSS_COUNT + 1;   // off + 50 tones
@@ -312,6 +317,7 @@ static uint8_t EnumCurrent(uint8_t field)
 	switch (field) {
 	case F_MOD:   return (FLAGS1 & 0x10) ? 1 : 0;
 	case F_BW:    return (FLAGS2 & 0x02) ? 1 : 0;
+	case F_ZVEI:  return (sRaw.attributes & CHANNEL_ATTR_ZVEI_OFF) ? 0 : 1;
 	case F_SHIFT: return ShiftValue();
 	case F_POWER: return (uint8_t)(((FLAGS2 >> 2) & 3) > 2 ? 0 : (FLAGS2 >> 2) & 3);
 	case F_TONE:  { const uint8_t t = ToneValue(); return t > CHANNEL_CTCSS_COUNT ? 0 : t; }
@@ -327,6 +333,7 @@ static void EnumStore(uint8_t field, uint8_t value)
 	case F_SHIFT: SetShift(value); break;
 	case F_POWER: FLAGS2 = (uint8_t)((FLAGS2 & ~0x0Cu) | (value << 2)); break;
 	case F_TONE:  SetTone(value); break;
+	case F_ZVEI:  sRaw.attributes = (uint8_t)((sRaw.attributes & ~CHANNEL_ATTR_ZVEI_OFF) | (value ? 0 : CHANNEL_ATTR_ZVEI_OFF)); break;
 	default:      break;
 	}
 	sDirty = true;
@@ -334,10 +341,35 @@ static void EnumStore(uint8_t field, uint8_t value)
 
 // ------------------------------------------------------------ public
 
-void CHEDIT_Open(void)
+#define SLOT_OFF CHANNEL_COUNT   // index of the "dual watch off" entry
+
+static uint8_t SlotCount(void)
+{
+	return (uint8_t)(sSecondary ? CHANNEL_COUNT + 1 : CHANNEL_COUNT);
+}
+
+static void LoadAny(uint8_t index)
+{
+	if (index == SLOT_OFF) {
+		sIndex = index;
+		memset(&sRaw, 0, sizeof(sRaw));
+		sDirty = false;
+	} else {
+		LoadSlot(index);
+	}
+}
+
+// secondary = false: the selected channel; true: the dual watch channel
+void CHEDIT_Open(bool secondary)
 {
 	sGotoLen = 0;
-	LoadSlot(gSettings.channel_number > 0 ? (uint8_t)(gSettings.channel_number - 1) : 0);
+	sSecondary = secondary;
+	if (secondary) {
+		const uint8_t number = SETTINGS_GetDualWatch();
+		LoadAny(number > 0 ? (uint8_t)(number - 1) : SLOT_OFF);
+	} else {
+		LoadSlot(gSettings.channel_number > 0 ? (uint8_t)(gSettings.channel_number - 1) : 0);
+	}
 	sState = CE_SLOT;
 }
 
@@ -362,8 +394,9 @@ static bool HandleSlot(char key)
 	}
 	if (key == '+' || key == '-') {
 		sGotoLen = 0;
-		LoadSlot(key == '-' ? (uint8_t)((sIndex + 1) % CHANNEL_COUNT)
-		                    : (uint8_t)((sIndex + CHANNEL_COUNT - 1) % CHANNEL_COUNT));
+		const uint8_t count = SlotCount();
+		LoadAny(key == '-' ? (uint8_t)((sIndex + 1) % count)
+		                   : (uint8_t)((sIndex + count - 1) % count));
 		return true;
 	}
 	if (key >= '0' && key <= '9') {
@@ -372,6 +405,13 @@ static bool HandleSlot(char key)
 			key = '\r';   // third digit: go there
 		else
 			return true;
+	}
+	if (key == 'R' && sSecondary) {   // * or #: use this memory (or "off") for dual watch
+		if (sIndex == SLOT_OFF || (sRaw.used && sIndex + 1u != gSettings.channel_number)) {
+			SETTINGS_SetDualWatch(sIndex == SLOT_OFF ? 0 : (uint8_t)(sIndex + 1));
+			RADIO_Apply();
+		}
+		return true;
 	}
 	if (key == 'R') {   // * or #: use this memory as the active channel
 		RadioChannel_t channel;
@@ -392,6 +432,8 @@ static bool HandleSlot(char key)
 				LoadSlot((uint8_t)(number - 1));
 			return true;
 		}
+		if (sIndex == SLOT_OFF)
+			return true;   // nothing to edit
 		sField = 0;
 		sFieldTop = 0;
 		sState = CE_FIELDS;
@@ -533,6 +575,10 @@ static bool HandleDelete(char key)
 {
 	if (key == '\r') {
 		CHANNEL_Erase(sIndex);
+		if (SETTINGS_GetDualWatch() == sIndex + 1u) {
+			SETTINGS_SetDualWatch(0);   // the dual watch channel is gone
+			RADIO_Apply();
+		}
 		LoadSlot(sIndex);
 		sState = CE_SLOT;
 		return true;
@@ -575,8 +621,18 @@ static void DrawHeader(const char *title)
 
 static void DrawSlot(void)
 {
-	GFX_Text(0, 0, "CHANNELS");
+	GFX_Text(0, 0, sSecondary ? "SECONDARY" : "PRIMARY");
 	char text[24];
+	if (sIndex == SLOT_OFF) {
+		GFX_Text(0, 2, "OFF");
+		GFX_Text(0, 3, "No dual watch");
+		if (SETTINGS_GetDualWatch() == 0)
+			GFX_Text(112, 2, "*");
+		GFX_Text(0, 5, "UP/DN or number");
+		GFX_Text(0, 6, "*=Use");
+		GFX_Text(0, 7, "EXIT=Back");
+		return;
+	}
 	PutNumber(text, sIndex + 1u, 3);
 	text[3] = '\0';
 	GFX_Text(0, 2, text);
@@ -584,7 +640,7 @@ static void DrawSlot(void)
 		char name[CHANNEL_NAME_LENGTH + 1];
 		FormatName(name);
 		GFX_Text(28, 2, name[0] ? name : "(no name)");
-		if (gSettings.channel_number == sIndex + 1u)
+		if ((sSecondary ? SETTINGS_GetDualWatch() : gSettings.channel_number) == sIndex + 1u)
 			GFX_Text(112, 2, "*");
 		FormatFrequency(FREQUENCY, text);
 		strcat(text, (FLAGS1 & 0x10) ? " AM" : " FM");

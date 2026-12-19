@@ -107,7 +107,7 @@ Details and the exact editor keys: [ZVEI_5TON_EINSTELLUNG.md](ZVEI_5TON_EINSTELL
 ### Alarm
 - The alarm screen lists the detected sequences with their names; the screen blinks while the sound plays. The sound depends on the sequence (440/880 Hz beeps, Woop, Wail, None) and lasts 5-60 s.
 - The loud alarm starts after the squelch has been closed for 1 s (nobody talking), or after 7 s without a further sequence (setting *Alarm Delay*). Further sequences are still detected during the sound (1.5 s listening window every 6 s).
-- EXIT or PTT silences the alarm, EXIT closes the screen. UP/DOWN scroll the list (current alarms, then the last 16 dismissed ones, a line marks gaps over 15 minutes).
+- EXIT or PTT silences the alarm, EXIT closes the screen (on release). Holding EXIT asks "Delete alarm history?" (MENU = yes, EXIT = no). UP/DOWN scroll the list (current alarms, then the last 16 dismissed ones, a line marks gaps over 15 minutes).
 - The newest 16 alarms survive a restart (EEPROM 0x1BD0-0x1BFF). The red LED flashes every 2 s while an alarm is not dismissed.
 
 ### FM radio
@@ -233,14 +233,12 @@ Admin menu:
 |---|---|---|
 | 1 | Mode | Radio-Mode / Pager-Mode / Pager+Radio |
 | 2 | Sequences | 16 slots: name (14 characters, multi-tap), code (5 characters 0-9 or `*` = R), alarm type (with preview), duration, active. Repeated digits are entered as such (`10112`), the firmware expects the second one as R tone (`101R2`). |
-| 3 | Channels | UP/DOWN (hold = fast) or number choose a memory, `*` uses it as the active channel, MENU creates/edits it: name, frequency, FM/AM, width, TX shift and offset, power, CTCSS (keys `1` `2`); Delete is the last field |
+| 3 | Channels | **1 Primary**: UP/DOWN (hold = fast) or number choose a memory, `*` uses it as the active channel, MENU creates/edits it: name, frequency, FM/AM, width, TX shift and offset, power, CTCSS (keys `1` `2`), ZVEI on/off for this channel; Delete is the last field. **2 Secondary**: same list plus an `OFF` entry in front; `*` makes the memory the dual watch channel (receiver alternates between both while quiet, works with RX power save; untested). The home screen shows `DW <n>` (inverted while the receiver is on it). A channel with ZVEI off is not visited in Pager-Mode if the other one is enough |
 | 4 | PIN | Admin PIN on/off/new |
 | 5 | Lock channel | On: the channel is fixed, UP/DOWN and number keys do not change it (default). Off: they do |
 | 6 | Mode switching | Allowed (default) / not allowed: **\*** no longer switches the mode and the home screen hides the mode line |
 | 7 | RX power save | Experimental, default off: receiver naps while the display is dark, in all modes (an open squelch keeps it awake) |
 | 8 | TX PIN | Transmit PIN (default `0000`) |
-| 9 | Dual watch | Second channel (UP/DN, `0` = off) that is listened to alternately with the selected one; stays on a channel while it is busy. Untested; works together with RX power save (each listening window covers both channels) |
-| 10 | ZVEI channel | With dual watch: ZVEI codes count on both channels (0), the selected one (1) or the dual watch channel (2). A channel nobody needs is not visited in Pager-Mode, which saves power |
 
 ### EEPROM Layout
 

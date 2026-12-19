@@ -21,6 +21,7 @@ typedef struct {
 	uint8_t  tx_power;       // 0 low, 1 mid, 2 high
 	uint8_t  tx_ctcss;       // 0 = no tone, otherwise index + 1 in the CTCSS table
 	bool     tx_unsupported; // DCS tone or reversed frequencies: cannot be transmitted
+	bool     zvei;           // ZVEI tones are decoded on this channel (attribute bit 5 clear)
 } RadioChannel_t;
 
 bool CHANNEL_Read(uint8_t index, RadioChannel_t *channel);
@@ -33,6 +34,9 @@ typedef struct {
 	uint8_t attributes;
 	bool    used;
 } ChannelRaw_t;
+
+// Attribute bit 5 (CHIRP "compander", not used by this firmware): set = no ZVEI on this channel
+#define CHANNEL_ATTR_ZVEI_OFF 0x20
 
 void CHANNEL_ReadRaw(uint8_t index, ChannelRaw_t *raw);
 void CHANNEL_WriteRaw(uint8_t index, const ChannelRaw_t *raw);   // marks the memory as used

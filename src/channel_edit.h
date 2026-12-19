@@ -5,7 +5,7 @@
 
 #include <stdbool.h>
 
-void CHEDIT_Open(void);
+void CHEDIT_Open(bool secondary);   // false: selected channel, true: dual watch channel (with an "off" entry)
 bool CHEDIT_IsActive(void);
 bool CHEDIT_AcceptsRepeat(void);
 // Keys as in the pager menu: '0'-'9', '+' UP, '-' DOWN, '\r' MENU, '\x1B' EXIT, 'R' for * and F

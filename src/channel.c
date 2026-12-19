@@ -53,6 +53,7 @@ bool CHANNEL_Read(uint8_t index, RadioChannel_t *channel)
 		return false;
 	}
 
+	channel->zvei = !(attributes & CHANNEL_ATTR_ZVEI_OFF);
 	channel->frequency = frequency;
 	channel->modulation = (raw_flags[0] & CHANNEL_FLAG_AM) ? MOD_AM : MOD_FM;
 	channel->bandwidth = (raw_flags[1] & CHANNEL_FLAG_NARROW)

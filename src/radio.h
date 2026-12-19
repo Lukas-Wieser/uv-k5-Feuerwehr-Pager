@@ -31,6 +31,7 @@ bool RADIO_IsFm(void);
 // Dual watch: a second channel (admin menu) is listened to alternately while both are quiet.
 // True while the receiver is on the second channel.
 bool RADIO_IsDualWatchSecond(void);
+bool RADIO_IsDualWatchActive(void);   // a valid second channel is set
 uint16_t RADIO_CtcssTenthHz(uint8_t index);   // CTCSS tone of the memory table in 0.1 Hz
 void RADIO_RestoreAudio(void);   // re-apply AF path and amplifier after a tone ended
 bool RADIO_IsMonitoring(void);

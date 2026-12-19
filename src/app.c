@@ -104,6 +104,8 @@ static void ShowNotice(const char *text)
 #define ALARM_ROWS_VISIBLE  3
 #define ALARM_GAP_S         (15u * 60u)
 static uint8_t sAlarmScroll;
+static bool    sExitPending;     // EXIT pressed on the alarm screen: short = close, long = clear history
+static bool    sClearConfirm;    // "Delete alarm history?" is shown
 
 typedef enum { ROW_NONE, ROW_ENTRY, ROW_SEPARATOR } AlarmRowKind_t;
 
@@ -462,6 +464,20 @@ static void HandleKey(KeyEvent_t ev)
         return;
     }
 
+    // Confirmation to delete the alarm history
+    if (sClearConfirm) {
+        if (ev.type == KEV_PRESS && k == KEY_MENU) {
+            ALARM_ClearHistory();
+            sAlarmScroll = 0;
+            sClearConfirm = false;
+            ShowNotice("HISTORY DELETED");
+        } else if (ev.type == KEV_PRESS && k == KEY_EXIT) {
+            sClearConfirm = false;
+        }
+        sDirty = true;
+        return;
+    }
+
     // FM radio: it takes the keys while it is open (not inside the pager menu)
     if (FM_IsActive() && !sPagerMenuActive && FM_HandleKey(ev)) {
         sDirty = true;
@@ -580,12 +596,27 @@ static void HandleKey(KeyEvent_t ev)
     }
 
     // In pager mode, EXIT acknowledges the alarm
+    // A running alarm is silenced at once; otherwise a short press closes the screen on release
+    // and a long press asks to delete the history.
     if (k == KEY_EXIT) {
-        if (ev.type == KEV_PRESS
-            && gSettingsPager.mode != PAGER_MODE_DISABLED && ALARM_IsScreenVisible()) {
-            ALARM_Acknowledge();
-            sAlarmScroll = 0;
+        const bool alarm_screen = gSettingsPager.mode != PAGER_MODE_DISABLED && ALARM_IsScreenVisible();
+        if (ev.type == KEV_PRESS && alarm_screen) {
+            if (ALARM_Silence())
+                sDirty = true;
+            else
+                sExitPending = true;
+        } else if (ev.type == KEV_LONG && sExitPending) {
+            sExitPending = false;
+            if (ALARM_GetHistoryCount() > 0)
+                sClearConfirm = true;
             sDirty = true;
+        } else if (ev.type == KEV_RELEASE && sExitPending) {
+            sExitPending = false;
+            if (alarm_screen) {
+                ALARM_Acknowledge();
+                sAlarmScroll = 0;
+                sDirty = true;
+            }
         }
         return;
     }
@@ -766,6 +797,16 @@ static void DrawChannelHome(void)
                  4, frequency);
     }
 
+    if (RADIO_IsDualWatchActive()) {
+        // dual watch channel number, inverted while the receiver is on it
+        char dw[8] = "DW ";
+        U32ToDec(SETTINGS_GetDualWatch(), &dw[3], SETTINGS_GetDualWatch() >= 100 ? 3
+                 : (SETTINGS_GetDualWatch() >= 10 ? 2 : 1));
+        GFX_Text(0, 4, dw);
+        if (RADIO_IsDualWatchSecond())
+            GFX_InvertPage(4, 0, (uint8_t)(GFX_TextWidth(dw) - 1));
+    }
+
     if (RADIO_IsTransmitting())
         GFX_TextRight(LCD_WIDTH, 5, "TX");
     else if (RADIO_IsMonitoring())
@@ -829,6 +870,12 @@ static void DrawAlarmScreen(void)
     char line[4 + PAGER_SEQUENCE_NAME_LENGTH + 1];
 
     GFX_Clear();
+    if (sClearConfirm) {
+        GFX_Text(0, 0, "ALARM HISTORY");
+        GFX_Text(0, 3, "Delete alarm history?");
+        GFX_Text(0, 7, "MENU=Yes EXIT=No");
+        return;
+    }
     const char *title = ALARM_GetEventCount() > 0 ? "ALARM" : "HISTORY";
     GFX_Text(0, 0, title);
 
