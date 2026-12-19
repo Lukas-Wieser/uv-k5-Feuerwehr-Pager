@@ -787,16 +787,18 @@ static void DrawDualRow(bool primary, uint8_t number, bool held)
     } else {
         strcat(line, "--");
     }
+    const uint8_t width = GFX_TextWidth(line);
+    const uint8_t x = width < LCD_WIDTH ? (uint8_t)((LCD_WIDTH - width) / 2) : 0;
     // the selected channel a little larger (12 px) than the dual watch channel (8 px), clear of
     // the line under the status bar
     if (primary) {
-        GFX_TextMid(0, 16, line);
+        GFX_TextMid(x, 16, line);
         if (held) {
             GFX_InvertPage(2, 0, LCD_WIDTH - 1);
             GFX_InvertPage(3, 0, LCD_WIDTH - 1);
         }
     } else {
-        GFX_Text(0, 4, line);
+        GFX_Text(x, 4, line);
         if (held)
             GFX_InvertPage(4, 0, LCD_WIDTH - 1);
     }
