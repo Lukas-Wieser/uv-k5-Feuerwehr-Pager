@@ -783,11 +783,11 @@ static void FormatFrequency(uint32_t frequency, char *out)
     strcat(out, " MHz");
 }
 
-// Pixel rows of the two channel lines: the name of the selected channel is 2.5 times as tall
-// (up to 18 px), its label and "TX" use the small font like the second line, centered beside it
+// Pixel rows of the two channel lines: the name of the selected channel is about 2.3 times as tall
+// (up to 16 px), its label and "TX" use the small font like the second line, centered beside it
 #define DUAL_ROW1_Y       14
 #define DUAL_ROW1_SMALL_Y 19
-#define DUAL_ROW2_Y       34
+#define DUAL_ROW2_Y       33
 #define STATUS_Y          45   // mode / notice line, with the RX, MON and TX tag at its right edge
 
 // Dual watch: both channels as two lines, "CH1: NAME" (the frequency when there is no
