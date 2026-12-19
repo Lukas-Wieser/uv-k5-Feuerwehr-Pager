@@ -680,13 +680,14 @@ static void HandleKey(KeyEvent_t ev)
 
 // ---------------------------------------------------------------- drawing
 
-// "7.84V"
+// "7.8V", rounded to one decimal
 static void FormatVolts(uint16_t v10mV, char *out)
 {
-    U32ToDec(v10mV / 100, out, v10mV >= 1000 ? 2 : 1);
+    const uint16_t tenths = (uint16_t)((v10mV + 5) / 10);
+    U32ToDec(tenths / 10, out, tenths >= 100 ? 2 : 1);
     char *p = out + strlen(out);
     *p++ = '.';
-    U32ToDec(v10mV % 100, p, 2);
+    U32ToDec(tenths % 10, p, 1);
     strcat(out, "V");
 }
 
@@ -723,8 +724,9 @@ static void DrawStatusLine(void)
         .bandwidth = gSettings.bandwidth,
     };
     CHANNEL_FormatMode(&tuned, mode);
-    // squelch level behind the modulation, e.g. "NFM  SQ3"
-    strcat(mode, "  SQ");
+    // squelch level behind the modulation, e.g. "NFM  SQ3"; one blank less while the keys are
+    // locked, which makes room for the padlock
+    strcat(mode, sLocked ? " SQ" : "  SQ");
     const size_t mode_length = strlen(mode);
     mode[mode_length] = (char)('0' + gSettings.squelch);
     mode[mode_length + 1] = '\0';
@@ -763,9 +765,10 @@ static void DrawStatusLine(void)
         GFX_TextRight((uint8_t)(LCD_WIDTH - field - (GFX_CHAR_W + 1)), 0, buf);   // one blank
         battery_left = (uint8_t)(LCD_WIDTH - field - (GFX_CHAR_W + 1) - GFX_TextWidth(buf));
     }
-    // key lock: padlock just left of the battery, if the mode text leaves room
-    if (sLocked && battery_left >= mode_end + 3 + 7 + 2)
-        DrawLockIcon((uint8_t)(battery_left - 3 - 7));
+    // key lock: padlock centered in the gap between the mode text and the battery (7 px wide,
+    // at least one blank on each side; not shown when "LOW BAT" or a long mode text fill it)
+    if (sLocked && battery_left >= mode_end + 9)
+        DrawLockIcon((uint8_t)(mode_end + (battery_left - mode_end - 7) / 2));
     GFX_HLine(0, LCD_WIDTH - 1, 9);
 }
 
