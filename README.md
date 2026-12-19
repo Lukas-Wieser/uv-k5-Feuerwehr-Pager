@@ -238,8 +238,8 @@ Admin menu:
 | 5 | Lock channel | On: the channel is fixed, UP/DOWN and number keys do not change it (default). Off: they do |
 | 6 | Mode switching | Allowed (default) / not allowed: **\*** no longer switches the mode and the home screen hides the mode line |
 | 7 | RX power save | Experimental, default off: receiver naps while the display is dark |
-| 9 | Dual watch | Second channel (UP/DN, `0` = off) that is listened to alternately with the selected one; stays on a channel while it is busy. Untested, replaces RX power save while active |
 | 8 | TX PIN | Transmit PIN (default `0000`) |
+| 9 | Dual watch | Second channel (UP/DN, `0` = off) that is listened to alternately with the selected one; stays on a channel while it is busy. Untested, replaces RX power save while active |
 
 ### EEPROM Layout
 
