@@ -92,6 +92,37 @@ uint8_t GFX_TextTall(uint8_t x, uint8_t page, const char *s)
     return x;
 }
 
+uint8_t GFX_TextMid(uint8_t x, uint8_t y, const char *s)
+{
+    if (y + 12 > LCD_HEIGHT)
+        return x;
+
+    for (; *s; s++) {
+        if (x + GFX_CHAR_W > LCD_WIDTH)
+            break;
+
+        const char c = *s;
+        if (c > ' ' && c <= '~') {
+            const uint8_t *glyph = gFontSmall[c - '!'];
+            for (uint8_t column = 0; column < GFX_CHAR_W; column++) {
+                for (uint8_t row = 0; row < 8; row++) {
+                    if (!(glyph[column] & (1u << row)))
+                        continue;
+
+                    // rows 0..7 -> 0, 1-2, 3, 4-5, 6, 7-8, 9, 10-11: 1.5 times as tall
+                    const uint8_t top = (uint8_t)(y + (3 * row) / 2);
+                    for (uint8_t dy = 0; dy < 1 + (row & 1); dy++) {
+                        const uint8_t pixel_y = (uint8_t)(top + dy);
+                        gFrameBuffer[pixel_y / 8][x + column] |= 1u << (pixel_y % 8);
+                    }
+                }
+            }
+        }
+        x += GFX_CHAR_W + 1;
+    }
+    return x;
+}
+
 void GFX_TextRight(uint8_t right_x, uint8_t page, const char *s)
 {
     const uint8_t w = GFX_TextWidth(s);

@@ -28,6 +28,9 @@ _OFFSET_ALARM_START = 236
 _OFFSET_CHANNEL_SWITCH = 237      # layout 3 only
 _OFFSET_RX_POWER_SAVE = 238       # layout 3 only, firmware with the receiver power saving
 _OFFSET_DISPLAY_FLAGS = 239       # layout 3 only: bits 0-2 display time (index + 1), bit 3 mode switching off, bit 4 battery symbol, bits 5-7 pager volume cut
+_FIRMWARE_SETTINGS_OFFSET = 0x1D00   # firmware page, read only for CHIRP
+_OFFSET_DUAL_WATCH = 10              # 8 + channel number (1..200); 0-8 and 0xFF = off
+_ATTRIBUTE_ZVEI_OFF = 0x20           # channel attribute bit 5 (stock "compander"): no ZVEI on this channel
 _BACKLIGHT_NAMES = ("5 s", "10 s", "20 s", "30 s", "60 s", "Immer an")
 _BATTERY_NAMES = ("Volt", "Symbol")
 _VOLUME_NAMES = ("Voll", "-3 dB", "-6 dB", "-9 dB", "-12 dB", "-15 dB", "-18 dB", "-24 dB")
@@ -136,6 +139,13 @@ def _readonly_setting(name, label, value):
     return chirp_settings.RadioSetting(name, label, setting_value)
 
 
+_CHANNEL_ATTRIBUTES_OFFSET = 0x0D60   # one byte per channel, stock UV-K5 layout
+
+
+def uvk5_attribute_address(number):
+    return _CHANNEL_ATTRIBUTES_OFFSET + number - 1
+
+
 @directory.register
 @directory.detected_by(uvk5.UVK5Radio)
 class UVK5FeuerwehrPagerRadio(uvk5.UVK5Radio):
@@ -155,6 +165,36 @@ class UVK5FeuerwehrPagerRadio(uvk5.UVK5Radio):
             return
         super()._get_tone(mem, _mem)
 
+    def get_memory(self, number):
+        mem = super().get_memory(number)
+        if mem.empty or isinstance(number, str):
+            return mem
+        # Per-channel ZVEI switch: the firmware keeps it in attribute bit 5, which the stock
+        # driver calls "compander" (not used by this firmware)
+        try:
+            attributes = self._mmap.get(uvk5_attribute_address(number), 1)[0]
+            zvei = not (attributes & _ATTRIBUTE_ZVEI_OFF)
+            mem.extra.append(chirp_settings.RadioSetting(
+                "zvei", "ZVEI-Erkennung",
+                chirp_settings.RadioSettingValueBoolean(zvei)))
+        except Exception:   # an odd image must not break the channel list
+            pass
+        return mem
+
+    def set_memory(self, memory):
+        super().set_memory(memory)
+        if memory.empty or isinstance(memory.number, str):
+            return
+        for setting in memory.extra:
+            if setting.get_name() == "zvei":
+                address = uvk5_attribute_address(memory.number)
+                attributes = self._mmap.get(address, 1)[0]
+                if bool(setting.value):
+                    attributes &= ~_ATTRIBUTE_ZVEI_OFF
+                else:
+                    attributes |= _ATTRIBUTE_ZVEI_OFF
+                self._mmap.set(address, bytes([attributes & 0xFF]))
+
     def get_settings(self):
         data = self._mmap.get_packed()
         start = _PAGER_SETTINGS_OFFSET
@@ -173,6 +213,10 @@ class UVK5FeuerwehrPagerRadio(uvk5.UVK5Radio):
                 "sequences", "5-Ton-Folgen")
             self._append_settings_v2(
                 group, sequences, data[start:start + _PAGER_SETTINGS_SIZE_V2], version)
+            raw = data[_FIRMWARE_SETTINGS_OFFSET + _OFFSET_DUAL_WATCH]
+            group.append(_readonly_setting(
+                "pager.dual_watch", "Dual-Watch-Kanal (nur am Geraet aenderbar)",
+                "Kanal {}".format(raw - 8) if 9 <= raw <= 208 else "Aus"))
             return chirp_settings.RadioSettings(group, sequences)
         elif version == 1 and len(data) >= start + _PAGER_SETTINGS_SIZE_V1:
             self._append_settings_v1(
