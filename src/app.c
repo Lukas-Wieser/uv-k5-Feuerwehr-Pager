@@ -765,10 +765,43 @@ static void FormatFrequency(uint32_t frequency, char *out)
     strcat(out, " MHz");
 }
 
+// Dual watch: both channels as two tall lines, "12 NAME" (the frequency when there is no
+// name); the one the receiver holds while audio is open is inverted
+static void DrawDualRow(uint8_t page, uint8_t number, bool held)
+{
+    RadioChannel_t channel;
+    char line[24];
+    U32ToDec(number, line, number >= 100 ? 3 : (number >= 10 ? 2 : 1));
+    strcat(line, " ");
+    if (number > 0 && CHANNEL_Read((uint8_t)(number - 1), &channel)) {
+        if (channel.name[0]) {
+            uint8_t n = (uint8_t)strlen(line);
+            for (uint8_t i = 0; channel.name[i] && i < CHANNEL_NAME_LENGTH && n < 20; i++) {
+                const char c = channel.name[i];
+                line[n++] = (c >= 'a' && c <= 'z') ? (char)(c - 'a' + 'A') : c;
+            }
+            line[n] = '\0';
+        } else {
+            FormatFrequency(channel.frequency, &line[strlen(line)]);
+        }
+    } else {
+        strcat(line, "--");
+    }
+    GFX_TextTall(0, page, line);
+    if (held) {
+        GFX_InvertPage(page, 0, LCD_WIDTH - 1);
+        GFX_InvertPage((uint8_t)(page + 1), 0, LCD_WIDTH - 1);
+    }
+}
+
 static void DrawChannelHome(void)
 {
     RadioChannel_t channel;
-    if (gSettings.channel_number == 0
+    if (RADIO_IsDualWatchActive()) {
+        const bool held = RADIO_IsAudioOpen() || RADIO_IsMonitoring();
+        DrawDualRow(1, gSettings.channel_number, held && !RADIO_IsDualWatchSecond());
+        DrawDualRow(3, SETTINGS_GetDualWatch(), held && RADIO_IsDualWatchSecond());
+    } else if (gSettings.channel_number == 0
         || !CHANNEL_Read(gSettings.channel_number - 1, &channel)) {
         GFX_Text(0, 1, "NO CHANNEL");
         GFX_BigText(3, 2, "NO CHANNEL");
@@ -795,16 +828,6 @@ static void DrawChannelHome(void)
         const uint8_t frequency_width = GFX_TextWidth(frequency);
         GFX_Text(frequency_width < LCD_WIDTH ? (LCD_WIDTH - frequency_width) / 2 : 0,
                  4, frequency);
-    }
-
-    if (RADIO_IsDualWatchActive()) {
-        // dual watch channel number, inverted while the receiver is on it
-        char dw[8] = "DW ";
-        U32ToDec(SETTINGS_GetDualWatch(), &dw[3], SETTINGS_GetDualWatch() >= 100 ? 3
-                 : (SETTINGS_GetDualWatch() >= 10 ? 2 : 1));
-        GFX_Text(0, 4, dw);
-        if (RADIO_IsDualWatchSecond())
-            GFX_InvertPage(4, 0, (uint8_t)(GFX_TextWidth(dw) - 1));
     }
 
     if (RADIO_IsTransmitting())
