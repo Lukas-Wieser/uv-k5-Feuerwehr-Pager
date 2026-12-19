@@ -765,9 +765,9 @@ static void FormatFrequency(uint32_t frequency, char *out)
     strcat(out, " MHz");
 }
 
-// Dual watch: both channels as two tall lines, "12 NAME" (the frequency when there is no
+// Dual watch: both channels as two lines, "12 NAME" (the frequency when there is no
 // name); the one the receiver holds while audio is open is inverted
-static void DrawDualRow(uint8_t page, uint8_t number, bool held)
+static void DrawDualRow(bool primary, uint8_t number, bool held)
 {
     RadioChannel_t channel;
     char line[24];
@@ -787,10 +787,18 @@ static void DrawDualRow(uint8_t page, uint8_t number, bool held)
     } else {
         strcat(line, "--");
     }
-    GFX_TextTall(0, page, line);
-    if (held) {
-        GFX_InvertPage(page, 0, LCD_WIDTH - 1);
-        GFX_InvertPage((uint8_t)(page + 1), 0, LCD_WIDTH - 1);
+    // the selected channel a little larger (12 px) than the dual watch channel (8 px), clear of
+    // the line under the status bar
+    if (primary) {
+        GFX_TextMid(0, 16, line);
+        if (held) {
+            GFX_InvertPage(2, 0, LCD_WIDTH - 1);
+            GFX_InvertPage(3, 0, LCD_WIDTH - 1);
+        }
+    } else {
+        GFX_Text(0, 4, line);
+        if (held)
+            GFX_InvertPage(4, 0, LCD_WIDTH - 1);
     }
 }
 
@@ -799,8 +807,8 @@ static void DrawChannelHome(void)
     RadioChannel_t channel;
     if (RADIO_IsDualWatchActive()) {
         const bool held = RADIO_IsAudioOpen() || RADIO_IsMonitoring();
-        DrawDualRow(1, gSettings.channel_number, held && !RADIO_IsDualWatchSecond());
-        DrawDualRow(3, SETTINGS_GetDualWatch(), held && RADIO_IsDualWatchSecond());
+        DrawDualRow(true, gSettings.channel_number, held && !RADIO_IsDualWatchSecond());
+        DrawDualRow(false, SETTINGS_GetDualWatch(), held && RADIO_IsDualWatchSecond());
     } else if (gSettings.channel_number == 0
         || !CHANNEL_Read(gSettings.channel_number - 1, &channel)) {
         GFX_Text(0, 1, "NO CHANNEL");
