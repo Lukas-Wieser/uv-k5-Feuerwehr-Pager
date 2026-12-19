@@ -39,6 +39,9 @@ const uint16_t RADIO_STEP_TABLE[RADIO_STEP_COUNT] = {
 #define ZVEI_RSSI_FLOOR_DBM (-97)
 
 static bool sSquelchOpen;
+#define DW_SETTLE_TICKS 3    // 30 ms until the RSSI after a retune can be trusted
+#define DW_DWELL_TICKS  6    // 60 ms per channel
+#define DW_HOLD_TICKS   200  // 2 s after the last carrier
 static bool sDwValid;           // dual watch: a second channel is set and differs from the first
 static uint8_t sRxModulation;   // modulation of the tuned channel (primary or dual watch)
 static bool sMonitor;
@@ -82,6 +85,14 @@ bool RADIO_IsValidFrequency(uint32_t f)
     return (f >= FREQ_MIN && f < FREQ_GAP_LOWER) || (f >= FREQ_GAP_UPPER && f <= FREQ_MAX);
 }
 
+static bool     sDwOnSecond;
+static uint8_t  sDwTicks;
+static uint16_t sDwHold;
+static uint32_t sDwFrequency;
+static uint8_t  sDwModulation;
+static uint8_t  sDwBandwidth;
+static void DwTune(bool second);
+
 static void PowerSaveWake(void)
 {
     if (!sPsSleeping)
@@ -94,6 +105,8 @@ static void PowerSaveWake(void)
     // Do not rely on the chip keeping the decoder set-up through its sleep
     BK4819_WriteRegister(BK4819_REG_3F, BK4819_REG_3F_DTMF_5TONE_FOUND);
     BK4819_Enable5Tone();
+    if (sDwValid)
+        DwTune(false);   // every window starts on the selected channel
 }
 
 static void PowerSaveSleep(void)
@@ -108,7 +121,7 @@ static bool PowerSaveEligible(void)
 {
     return sPsAllowed && gSettingsPager.rx_power_save
         && gSettingsPager.mode == PAGER_MODE_STANDARD
-        && !sDwValid && !sMonitor && !sAudioOpen && !AUDIO_IsPlaying()
+        && !sMonitor && !sAudioOpen && !AUDIO_IsPlaying()
         && !ALARM_IsRunning() && !ALARM_HasPending() && !ALARM_IsPostAlarmRxActive()
         && ZVEI_GetState() == ZVEI_STATE_IDLE;
 }
@@ -272,17 +285,8 @@ static void ConfigureModulation(uint8_t modulation)
 // the decode floor, an open squelch or a ZVEI decode in progress keeps it on that channel
 // until the channel has been quiet for DW_HOLD_TICKS. Like the power saving, this can miss
 // the first moments of a transmission (up to about 2 * DW_DWELL_TICKS); tone IDs are
-// normally sent twice. RX power save is not used while dual watch runs.
-#define DW_SETTLE_TICKS 3    // 30 ms until the RSSI after a retune can be trusted
-#define DW_DWELL_TICKS  6    // 60 ms per channel
-#define DW_HOLD_TICKS   200  // 2 s after the last carrier
+// normally sent twice. With RX power save each listening window covers both channels.
 
-static bool     sDwOnSecond;
-static uint8_t  sDwTicks;
-static uint16_t sDwHold;
-static uint32_t sDwFrequency;
-static uint8_t  sDwModulation;
-static uint8_t  sDwBandwidth;
 
 static void DwLoad(void)
 {
@@ -460,11 +464,14 @@ void RADIO_Poll(void)
     }
     if (sPsTicks < 255)
         sPsTicks++;
-    if (sPsTicks >= PS_SETTLE_TICKS && RADIO_GetRSSI_dBm() >= ZVEI_RSSI_FLOOR_DBM)
+    // With dual watch the window covers both channels and the RSSI counts after a retune
+    if ((sDwValid ? sDwTicks : sPsTicks) >= PS_SETTLE_TICKS
+        && RADIO_GetRSSI_dBm() >= ZVEI_RSSI_FLOOR_DBM)
         sPsHold = PS_HOLD_TICKS;
     else if (sPsHold > 0)
         sPsHold--;
-    if (sPsHold == 0 && sPsTicks >= PS_AWAKE_TICKS)
+    if (sPsHold == 0 && sPsTicks >= PS_AWAKE_TICKS
+        && (!sDwValid || (sDwOnSecond && sDwTicks >= DW_DWELL_TICKS)))
         PowerSaveSleep();
 }
 
