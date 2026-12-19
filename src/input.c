@@ -59,3 +59,9 @@ KeyEvent_t INPUT_Poll10ms(void)
     }
     return ev;
 }
+
+bool INPUT_IsKeyDown(void)
+{
+    // raw state: also true while a key is still bouncing
+    return sCandidate != KEY_INVALID || sDown != KEY_INVALID;
+}

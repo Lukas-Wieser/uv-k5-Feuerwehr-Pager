@@ -786,6 +786,34 @@ static void FormatFrequency(uint32_t frequency, char *out)
 // Dual watch: both channels as two lines, "CH1: NAME" (the frequency when there is no
 // name); the one the receiver holds while audio is open is inverted
 // Returns true if "TX" was drawn next to the selected channel (transmit mode on)
+// Channel read for drawing. Two keys pressed in one keyboard column short SCL to SDA of the
+// EEPROM bus, so the read fails; while a key is down the last good copy is shown instead.
+static bool ReadChannelForDisplay(uint8_t number, RadioChannel_t *channel)
+{
+    static struct { uint8_t number; RadioChannel_t channel; } cache[2];
+    static uint8_t next;
+
+    if (number == 0)
+        return false;
+    if (CHANNEL_Read((uint8_t)(number - 1), channel)) {
+        uint8_t slot = cache[0].number == number ? 0 : (cache[1].number == number ? 1 : next);
+        if (cache[0].number != number && cache[1].number != number)
+            next ^= 1;
+        cache[slot].number = number;
+        cache[slot].channel = *channel;
+        return true;
+    }
+    if (INPUT_IsKeyDown()) {
+        for (uint8_t i = 0; i < 2; i++) {
+            if (cache[i].number == number) {
+                *channel = cache[i].channel;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 static bool DrawDualRow(bool primary, uint8_t number, bool held)
 {
     RadioChannel_t channel;
@@ -796,7 +824,7 @@ static bool DrawDualRow(bool primary, uint8_t number, bool held)
     const char *label = primary ? "CH1:" : "CH2:";
     const uint8_t label_width = GFX_TextWidth(label) + 3;
     const uint8_t max_chars = (uint8_t)((LCD_WIDTH - label_width) / (GFX_CHAR_W + 1));
-    if (number > 0 && CHANNEL_Read((uint8_t)(number - 1), &channel)) {
+    if (ReadChannelForDisplay(number, &channel)) {
         if (channel.name[0]) {
             uint8_t n = 0;
             for (uint8_t i = 0; channel.name[i] && i < CHANNEL_NAME_LENGTH && n < max_chars; i++) {
@@ -844,8 +872,7 @@ static void DrawChannelHome(void)
         const bool held = RADIO_IsAudioOpen() || RADIO_IsMonitoring();
         dual_tx_shown = DrawDualRow(true, gSettings.channel_number, held && !RADIO_IsDualWatchSecond());
         DrawDualRow(false, SETTINGS_GetDualWatch(), held && RADIO_IsDualWatchSecond());
-    } else if (gSettings.channel_number == 0
-        || !CHANNEL_Read(gSettings.channel_number - 1, &channel)) {
+    } else if (!ReadChannelForDisplay(gSettings.channel_number, &channel)) {
         GFX_Text(0, 1, "NO CHANNEL");
         GFX_BigText(3, 2, "NO CHANNEL");
     } else {
