@@ -1,6 +1,6 @@
-# Feuerwehr ZVEI Pager Firmware
+# ZVEI Pager Firmware
 
-This is a Feuerwehr (German fire department) alarm pager firmware for the Quansheng UV-K5 radio, based on the minimal UV-K5 firmware. The system detects ZVEI 5-tone sequences and triggers an alarm with configurable parameters.
+This is a ZVEI alarm pager firmware for the Quansheng UV-K5 radio, based on the minimal UV-K5 firmware. The system detects ZVEI 5-tone sequences and triggers an alarm with configurable parameters.
 
 ## Quick Start
 
