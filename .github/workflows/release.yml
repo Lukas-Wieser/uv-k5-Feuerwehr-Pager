@@ -4,9 +4,18 @@ on:
   pull_request:
   push:
     branches: [main]
-  release:
-    types: [published]
-  workflow_dispatch:
+    tags: ["v*"]      # release: build and attach the .bin
+  workflow_dispatch:  # Actions tab -> Build firmware -> Run workflow: next version + release
+    inputs:
+      bump:
+        description: "Which part of the version to raise"
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+      release:
+        description: "Create tag and release (off = only build, artifact)"
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -17,7 +26,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          fetch-depth: 0      # all tags, to find the latest version
+
+      - name: Version
+        id: ver
+        run: |
+          TAG=""
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            TAG="$GITHUB_REF_NAME"
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.release }}" = "true" ]; then
+            LATEST=$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' | sed 's/^v//' | sort -V | tail -1)
+            IFS=. read -r MA MI PA <<< "${LATEST:-0.0.0}"
+            case "${{ inputs.bump }}" in
+              major) MA=$((MA+1)); MI=0; PA=0 ;;
+              minor) MI=$((MI+1)); PA=0 ;;
+              *)     PA=$((PA+1)) ;;
+            esac
+            TAG="v$MA.$MI.$PA"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version: ${TAG:-none (no release)}"
 
       - name: Install toolchain
         run: |
@@ -25,26 +53,33 @@ jobs:
           sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi libnewlib-arm-none-eabi python3-crcmod
 
       - name: Build
+        env:
+          TAG: ${{ steps.ver.outputs.tag }}
         run: |
           VER=""
-          if [ "${{ github.event_name }}" = "release" ]; then
-            VER="VERSION=${GITHUB_REF_NAME#v}"
+          NAME=uv-k5-pager
+          if [ -n "$TAG" ]; then
+            VER="VERSION=${TAG#v}"
+            NAME="uv-k5-pager-$TAG"
           fi
           make $VER BUILD_ID="$(git describe --always --dirty)" all
           mkdir -p dist
-          NAME=uv-k5-pager
-          [ -n "$VER" ] && NAME="uv-k5-pager-${GITHUB_REF_NAME}"
-          cp build/uv-k5-pager.bin "dist/${NAME}.bin"
-          cp build/uv-k5-pager.packed.bin "dist/${NAME}.packed.bin"
-          (cd dist && sha256sum *.bin > SHA256SUMS.txt)
+          # single flashable file: the packed image
+          cp build/uv-k5-pager.packed.bin "dist/${NAME}.bin"
 
       - uses: actions/upload-artifact@v4
         with:
           name: firmware
           path: dist/*
 
-      - name: Attach to release
-        if: github.event_name == 'release'
+      - name: Release
+        if: steps.ver.outputs.tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+          TAG: ${{ steps.ver.outputs.tag }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "$TAG" --generate-notes
+          fi
