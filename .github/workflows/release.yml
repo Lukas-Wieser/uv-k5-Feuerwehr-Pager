@@ -1,0 +1,50 @@
+name: Build firmware
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi libnewlib-arm-none-eabi python3-crcmod
+
+      - name: Build
+        run: |
+          VER=""
+          if [ "${{ github.event_name }}" = "release" ]; then
+            VER="VERSION=${GITHUB_REF_NAME#v}"
+          fi
+          make $VER BUILD_ID="$(git describe --always --dirty)" all
+          mkdir -p dist
+          NAME=uv-k5-pager
+          [ -n "$VER" ] && NAME="uv-k5-pager-${GITHUB_REF_NAME}"
+          cp build/uv-k5-pager.bin "dist/${NAME}.bin"
+          cp build/uv-k5-pager.packed.bin "dist/${NAME}.packed.bin"
+          (cd dist && sha256sum *.bin > SHA256SUMS.txt)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware
+          path: dist/*
+
+      - name: Attach to release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" dist/* --clobber
