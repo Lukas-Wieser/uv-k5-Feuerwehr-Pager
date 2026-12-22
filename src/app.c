@@ -15,12 +15,14 @@
 #include "console.h"
 #include "driver/bk4819.h"
 #include "driver/st7565.h"
+#include "driver/systick.h"
 #include "gfx.h"
 #include "input.h"
 #include "menu_pager.h"
 #include "radio.h"
 #include "settings.h"
 #include "settings_pager.h"
+#include "version.h"
 #include "zvei.h"
 
 #define FRAC_DIGITS         5     // decimal digits of MHz in 10 Hz units
@@ -1083,9 +1085,22 @@ void APP_Redraw(void)
     sDirty = true;
 }
 
+static void ShowSplash(void)
+{
+    static const char title[] = "PAGER";
+    static const char version[] = "v" VERSION_NUMBER;
+    GFX_Clear();
+    GFX_HugeText((LCD_WIDTH - (sizeof(title) - 1) * 21 + 3) / 2, 1, title);
+    GFX_Text((LCD_WIDTH - GFX_TextWidth(version)) / 2, 5, version);
+    ST7565_Blit();
+    for (uint16_t i = 0; i < 1500; i++)
+        SYSTICK_DelayUs(1000);
+}
+
 void APP_Init(void)
 {
     WakeBacklight();
+    ShowSplash();
     SETTINGS_PAGER_Load();
     FM_Init();
     RADIO_ApplyVolume();
