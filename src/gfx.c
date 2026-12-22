@@ -198,3 +198,29 @@ void GFX_Battery(uint8_t x, uint8_t page, uint8_t fill)
     }
     gFrameBuffer[page][x + 12] = 0x1C;   // terminal
 }
+
+// Splash lettering: each glyph column 3x wide, each of the 8 rows 3x tall (3 pages),
+// 21 px per character.
+uint8_t GFX_HugeText(uint8_t x, uint8_t page, const char *s)
+{
+    for (; *s; s++) {
+        const char c = *s;
+        if (page + 2 < LCD_PAGES && c > ' ' && c <= '~' && x + 18 <= LCD_WIDTH) {
+            const uint8_t *glyph = gFontSmall[c - '!'];
+            for (uint8_t column = 0; column < GFX_CHAR_W; column++) {
+                for (uint8_t row = 0; row < 8; row++) {
+                    if (!(glyph[column] & (1u << row)))
+                        continue;
+                    for (uint8_t dx = 0; dx < 3; dx++) {
+                        for (uint8_t dy = 0; dy < 3; dy++) {
+                            const uint8_t y = page * 8 + row * 3 + dy;
+                            gFrameBuffer[y / 8][x + column * 3 + dx] |= 1u << (y % 8);
+                        }
+                    }
+                }
+            }
+        }
+        x += 21;
+    }
+    return x;
+}

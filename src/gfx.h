@@ -11,6 +11,7 @@ void    GFX_Clear(void);
 uint8_t GFX_Text(uint8_t x, uint8_t page, const char *s);        // returns next x
 uint8_t GFX_TextWidth(const char *s);
 void    GFX_TextRight(uint8_t right_x, uint8_t page, const char *s);
+uint8_t GFX_HugeText(uint8_t x, uint8_t page, const char *s);   // 3 pages tall, 21 px per char
 uint8_t GFX_BigText(uint8_t x, uint8_t page, const char *s);
 uint8_t GFX_TextTall(uint8_t x, uint8_t page, const char *s);    // 2 pages tall, small width
 uint8_t GFX_TextLargePx(uint8_t x, uint8_t y, const char *s);  // small font stretched about 2.3x vertically (16 px), at a pixel row
