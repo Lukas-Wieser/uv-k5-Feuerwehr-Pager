@@ -64,9 +64,8 @@ jobs:
           fi
           make $VER BUILD_ID="$(git describe --always --dirty)" all
           mkdir -p dist
-          cp build/uv-k5-pager.bin "dist/${NAME}.bin"
-          cp build/uv-k5-pager.packed.bin "dist/${NAME}.packed.bin"
-          (cd dist && sha256sum *.bin > SHA256SUMS.txt)
+          # single flashable file: the packed image
+          cp build/uv-k5-pager.packed.bin "dist/${NAME}.bin"
 
       - uses: actions/upload-artifact@v4
         with:
