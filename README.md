@@ -2,6 +2,14 @@
 
 This is a ZVEI alarm pager firmware for the Quansheng UV-K5 radio, based on the minimal UV-K5 firmware. The system detects ZVEI 5-tone sequences and triggers an alarm with configurable parameters.
 
+## Screenshots
+
+Taken from the [UV-K5 emulator](https://github.com/Lukas-Wieser/uv-k5-Emulator) running the unmodified firmware image (dual watch on, two example sequences).
+
+| Home screen | Settings menu | Alarm |
+|---|---|---|
+| ![Home screen with two channels](docs/home.png) | ![Settings menu](docs/menu.png) | ![Alarm display after sequence 30112](docs/alarm.png) |
+
 ## Quick Start
 
 ### Build Firmware
